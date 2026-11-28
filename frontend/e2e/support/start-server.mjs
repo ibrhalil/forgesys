@@ -1,0 +1,30 @@
+// E2E server (Playwright webServer): the prod-like jar on its OWN port and a FRESH database, so
+// test tenants never land in the dev database and a dev server on :8080 is never reused.
+// Needs the dev stack's PostgreSQL (`docker compose up -d db redis mailpit`).
+import { execFileSync, spawn } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
+const DB = 'forgesys_e2e'
+const PORT = process.env.E2E_PORT ?? '8090'
+
+// Recreate the database every run (like CI): no tenants accumulate across runs.
+execFileSync('docker', ['compose', 'exec', '-T', 'db', 'sh', '-c',
+  `dropdb -U "$POSTGRES_USER" --if-exists --force ${DB} && createdb -U "$POSTGRES_USER" ${DB}`],
+  { cwd: ROOT, stdio: 'inherit' })
+
+const server = spawn('java', ['-jar', 'backend/target/forgesys-backend.jar'], {
+  cwd: ROOT,
+  stdio: 'inherit',
+  env: {
+    ...process.env,
+    SPRING_PROFILES_ACTIVE: 'dev,smtp',
+    SERVER_PORT: PORT,
+    APP_BASE_URL: `http://localhost:${PORT}`,
+    SPRING_DATASOURCE_URL: `jdbc:postgresql://localhost:5432/${DB}`,
+  },
+})
+for (const signal of /** @type {const} */ (['SIGINT', 'SIGTERM'])) {
+  process.on(signal, () => server.kill(signal))
+}
+server.on('exit', (code) => process.exit(code ?? 0))

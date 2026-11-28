@@ -7,7 +7,7 @@ React 19 + TypeScript + Vite SPA. The Maven build (root pom) embeds it in the ba
 ```bash
 cd frontend
 npm ci           # exact tree from the committed package-lock.json (K-60)
-npm run dev       # :3000 (/api + /actuator -> localhost:8080 proxy)
+npm run dev       # :3000 (/api + /actuator -> localhost:8080 proxy; keeps Host — tenant = <sub>.localhost:3000)
 npm run lint      # oxlint
 npm test          # vitest run (jsdom + RTL)
 npm run build     # tsc -b && vite build -> dist/
@@ -82,12 +82,14 @@ Interaction ramp (never invent per-component states):
 
 ## E2E (K-57)
 
-- `e2e/*.spec.ts` + `e2e/helpers/` (Playwright, `npm run e2e`) run against the prod-like jar (`:8080`, profiles `dev,smtp` + Mailpit) — prereqs in README Build Komutları. `vitest.config.ts` `include` (`src/test/**` only) is a contract: the e2e folder must never leak into Vitest.
+- `e2e/*.spec.ts` + `e2e/helpers/` (Playwright, `npm run e2e`) run against the prod-like jar started by `e2e/support/start-server.mjs` (`:8090`, profiles `dev,smtp` + Mailpit, a **fresh `forgesys_e2e` database every run** — never the dev DB or a dev server on `:8080`); `APP_E2E_URL=https://localhost MAILPIT_URL=http://localhost:8026` runs the same specs against the local prod stack instead (no webServer, self-signed TLS accepted) — prereqs in README Build Komutları. `vitest.config.ts` `include` (`src/test/**` only) is a contract: the e2e folder must never leak into Vitest.
+- E2E code (`playwright.config.ts`, `e2e/**` incl. `.mjs`) is type-checked by `tsconfig.e2e.json` (Node types, `checkJs`) as part of `tsc -b` — without it the IDE flags `process` (TS2591).
 - Spec conventions: every spec provisions its OWN throwaway tenant (`provisionTenantViaApi`, unique `e2e-*` subdomain); negative auth assertions NEVER reuse another spec's tenant (lockout trap: 5 failed logins/15 min); call `useEnglish(page)` before navigation — assertions rely on fixed EN strings.
 - Form `TextField`s often lack for/id association — select by placeholder/role/explicit `#id`, not `getByLabel`.
 
 ## Gotchas
 
+- **Vite proxy `changeOrigin: false` is load-bearing:** tenant logins happen on `<tenant>.localhost:3000`; rewriting Host to :8080 makes every such call cross-origin → `403 Invalid CORS request`, and the backend could no longer resolve the tenant from the Host (prod behaviour).
 - **z-index scale:** `0` content · `20` sticky · `50` modal · `60` fixed portal menus — nothing in between.
 - **Spacing scale:** page body `p-6 lg:p-10`; sections `gap-6`; cards `p-5` (DetailPanel); action footers `mt-4 flex justify-end gap-3` md buttons; controls ~36px rhythm; empty/loading `py-16`. Reuse, don't invent.
 - **Toggle vs Checkbox:** boolean SETTINGS = `Toggle` (`role="switch"`); multi-select LISTS = pickers (large/reference) or `CheckboxList` (small bounded).

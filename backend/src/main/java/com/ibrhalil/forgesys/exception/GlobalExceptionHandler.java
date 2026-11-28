@@ -1,6 +1,7 @@
 package com.ibrhalil.forgesys.exception;
 
 import com.ibrhalil.forgesys.common.exception.TenantNotFoundException;
+import com.ibrhalil.forgesys.common.tenant.TenantContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
@@ -21,6 +22,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Locale;
 
@@ -180,8 +182,26 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(DataAccessException.class)
     public ResponseEntity<ApiErrorResponse> handleDataAccess(DataAccessException ex, HttpServletRequest request) {
+        if (TenantContext.getCurrentTenant().isEmpty() && isUndefinedTable(ex)) {
+            // Tenant-scoped endpoint called without a tenant (bare host, no subdomain): the query ran
+            // against `public`, which has no tenant tables — a client error, not an outage (no 5xx alert).
+            log.warn("Tenant-scoped request without a tenant at {}", request.getRequestURI());
+            return build(ErrorCode.TENANT_NOT_FOUND,
+                    "This endpoint is tenant-specific — call it on your organization's subdomain",
+                    request.getRequestURI());
+        }
         log.error("Data access failure at {}: {}", request.getRequestURI(), ex.getMostSpecificCause().getMessage());
         return build(ErrorCode.SERVICE_UNAVAILABLE, ErrorCode.SERVICE_UNAVAILABLE.defaultMessage(), request.getRequestURI());
+    }
+
+    /** PostgreSQL {@code 42P01 undefined_table} anywhere in the cause chain. */
+    private static boolean isUndefinedTable(Throwable ex) {
+        for (Throwable t = ex; t != null; t = t.getCause()) {
+            if (t instanceof SQLException sql && "42P01".equals(sql.getSQLState())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @ExceptionHandler(Exception.class)

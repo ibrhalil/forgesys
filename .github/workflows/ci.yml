@@ -65,7 +65,7 @@ jobs:
 
           BACKEND_RE='^(backend|common|persistence)/|^pom\.xml$|^mvnw(\.cmd)?$|^\.github/workflows/ci\.yml$'
           FRONTEND_RE='^frontend/|^\.npmrc$|^\.nvmrc$|^\.github/workflows/ci\.yml$'
-          DOCKER_RE='^Dockerfile$|^\.dockerignore$|^docker-compose[^/]*\.yml$|^\.env\.example$|^infra/(gateway|secrets-init|monitoring)/|^\.github/workflows/ci\.yml$'
+          DOCKER_RE='^Dockerfile$|^\.dockerignore$|^docker-compose[^/]*\.yml$|^\.env\.example$|^local-prod\.env$|^infra/(gateway|secrets-init|monitoring)/|^\.github/workflows/ci\.yml$'
 
           filter() { printf '%s\n' "$FILES" | grep -Eq "$1" && echo true || echo false; }
 
@@ -244,6 +244,13 @@ jobs:
             CLOUDFLARE_DNS_API_TOKEN=ci PLATFORM_ADMIN_EMAIL=admin@example.com \
             MAIL_HOST=smtp.example.com > ci.env
           docker compose -f docker-compose-prod.yml --env-file ci.env config -q
+
+      # Local prod mode = the same stack; all its state must stay under infra/local (never dev data).
+      - name: Local prod mode renders and keeps its state in infra/local
+        run: |
+          docker compose --env-file local-prod.env config > local.rendered
+          grep -E 'source: .*/infra/(data|secrets|logs)(/|$)' local.rendered && exit 1
+          grep -q 'source: .*/infra/local/secrets' local.rendered
 
       - name: secrets-init is idempotent
         run: |

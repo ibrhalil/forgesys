@@ -1,5 +1,5 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="No Test Build [clean,install,-DskipTests]" type="MavenRunConfiguration" factoryName="Maven">
+  <configuration default="false" name="Build - full, skip tests" type="MavenRunConfiguration" factoryName="Maven" folderName="2 Build">
     <MavenSettings>
       <option name="myGeneralSettings" />
       <option name="myRunnerSettings" />

@@ -82,3 +82,4 @@ one at a time.
 - 2026-11-29 — Phase D item 3 (RISK-37 visibility + readiness traffic gate) done. Remaining Phase D: TS 7 / Java 25 (re-ask), conditional items.
 - 2026-11-29 — TS 7 / Java 25 postponed by user. Only conditional items remain → epic ready to close.
 - 2026-11-29 — Phase E DONE (E1–E4 + RISK-39). K-63 recorded. Epic ready to close.
+- 2026-11-29 — Local prod mode added (K-62 amend): `docker compose --env-file local-prod.env up -d --build` = same stack on https://localhost, state in `infra/local/`; E2E 5/5 against it. **Deploy session (user's already-running VPS):** run local prod mode first; on the VPS check 80/443 are free (`sudo ss -ltnp`) — another web server there must be stopped or put behind/beside Traefik; then `.env` with `ACME_CA_SERVER` staging → real cert → delete this plan, repoint ROADMAP.

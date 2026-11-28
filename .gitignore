@@ -97,6 +97,8 @@ infra/secrets/
 infra/data/traefik/
 infra/data/prometheus/
 infra/data/alertmanager/
+# Local prod mode state (local-prod.env): its own DB, secrets, certificates, logs.
+infra/local/
 
 # JWT RSA signing keys — secrets, never committed (AGENTS.md "Never" rule).
 # Dev/test auto-generates an ephemeral key pair when these are absent.

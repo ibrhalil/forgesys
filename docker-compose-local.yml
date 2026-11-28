@@ -1,0 +1,22 @@
+# Local prod mode overlay — used only via local-prod.env (never on a server). The prod stack runs
+# unchanged; this adds a Mailpit catch-all so signup/reset mails are readable without real SMTP.
+services:
+  mailpit:
+    image: axllent/mailpit:v1.31
+    container_name: forgesys-mailpit-local
+    init: true
+    restart: unless-stopped
+    # :8026 so it can run next to the dev stack's Mailpit (:8025). Localhost only — raw tokens.
+    ports:
+      - "127.0.0.1:8026:8025"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - forgesys-net
+
+  app:
+    depends_on:
+      mailpit:
+        condition: service_started
