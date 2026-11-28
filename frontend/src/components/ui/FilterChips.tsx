@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { LuRefreshCw, LuX } from 'react-icons/lu';
 import { useT } from '../../lib/i18n';
 import type { FilterCriteria } from '../../types';
-import { operatorNeedsNoValue, type ColumnFilterSpec } from './ColumnFilterButton';
+import { operatorNeedsNoValue } from '../../lib/filterOperators';
+import type { ColumnFilterSpec } from './ColumnFilterButton';
 
 export interface FilterChipColumn {
   header: string;
@@ -126,7 +127,7 @@ export function FilterChips({ columns, filters, onFiltersChange }: FilterChipsPr
 }
 
 /** Countdown display: `Ns` below a minute, `M:SS` above (machine meta, mono digits). */
-export function refreshCountdownLabel(ms: number): string {
+function refreshCountdownLabel(ms: number): string {
   const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
   if (totalSeconds < 60) return `${totalSeconds}s`;
   const minutes = Math.floor(totalSeconds / 60);

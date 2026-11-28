@@ -31,15 +31,18 @@ public class TenantFilter extends OncePerRequestFilter {
     private static final String TENANT_HEADER = "X-Tenant-ID";
 
     private final CompanyRepository companyRepository;
+    private final TenantResolutionCache resolutionCache;
     private final ObjectMapper objectMapper;
     private final String baseDomain;
     private final boolean isDevProfile;
 
     public TenantFilter(CompanyRepository companyRepository,
+                        TenantResolutionCache resolutionCache,
                         ObjectMapper objectMapper,
                         @Value("${forgesys.multi-tenancy.base-domain:localhost}") String baseDomain,
                         @Value("${spring.profiles.active:dev}") String activeProfiles) {
         this.companyRepository = companyRepository;
+        this.resolutionCache = resolutionCache;
         this.objectMapper = objectMapper;
         this.baseDomain = baseDomain;
         this.isDevProfile = activeProfiles.contains("dev");
@@ -105,9 +108,9 @@ public class TenantFilter extends OncePerRequestFilter {
     }
 
     private String resolveBySubdomain(String subdomain) {
-        return companyRepository.findBySubdomain(subdomain)
-                .filter(company -> company.getStatus() == CompanyStatus.ACTIVE)
-                .map(Company::getSchemaName)
+        return resolutionCache.resolve(subdomain, key -> companyRepository.findBySubdomain(key)
+                        .filter(company -> company.getStatus() == CompanyStatus.ACTIVE)
+                        .map(Company::getSchemaName))
                 .orElseThrow(() -> new TenantNotFoundException(
                         "Tenant not found or inactive for subdomain: " + subdomain));
     }

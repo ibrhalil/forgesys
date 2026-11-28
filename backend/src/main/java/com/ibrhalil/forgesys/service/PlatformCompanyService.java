@@ -29,6 +29,7 @@ import com.ibrhalil.forgesys.persistence.repository.TenantModuleRepository;
 import com.ibrhalil.forgesys.persistence.repository.UserRepository;
 import com.ibrhalil.forgesys.security.CustomUserDetails;
 import com.ibrhalil.forgesys.tenant.TenantContextExecutor;
+import com.ibrhalil.forgesys.tenant.TenantResolutionCache;
 import com.ibrhalil.forgesys.web.filter.FilterFieldSet;
 import com.ibrhalil.forgesys.web.filter.FilterFieldType;
 import com.ibrhalil.forgesys.web.filter.FilterSpecifications;
@@ -84,6 +85,7 @@ public class PlatformCompanyService {
     private final NoteRepository noteRepository;
     private final PlatformAuditService platformAuditService;
     private final PlatformUserRepository platformUserRepository;
+    private final TenantResolutionCache tenantResolutionCache;
     private final ObjectProvider<PlatformCompanyService> self;
 
     @Transactional(readOnly = true)
@@ -128,6 +130,9 @@ public class PlatformCompanyService {
             company.setStatus(status);
             return companyRepository.save(company);
         });
+        // Leaving ACTIVE must stop resolving on this instance right after commit (other
+        // instances: bounded by the resolution-cache TTL).
+        tenantResolutionCache.evictAfterCommit(saved.getSubdomain());
         log.info("Company status updated: id={}, newStatus={}", saved.getId(), saved.getStatus());
         audit(PlatformAuditService.ACTION_COMPANY_STATUS_UPDATED, saved.getId(),
                 "%s -> %s".formatted(previousStatus[0], saved.getStatus()));

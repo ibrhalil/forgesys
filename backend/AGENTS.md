@@ -12,7 +12,7 @@ Root package `com.ibrhalil.forgesys` (NOT `.backend`): `tenant/` (TenantFilter +
 
 ## Tenant Context rules (CRITICAL)
 
-- `TenantFilter` (order `-101`, before the security chain): Host header -> subdomain -> `CompanyRepository.findBySubdomain` -> `schemaName` -> `TenantContext`. Only `ACTIVE` companies resolve. `shouldNotFilter()` exempts ONLY `/api/v1/auth/company/**`, `/api/v1/platform/**`, `/actuator/**`. Login, `/me`, `/auth/platform-switch` ARE tenant-specific.
+- `TenantFilter` (order `-101`, before the security chain): Host header -> subdomain -> `TenantResolutionCache` (30s, positive-only; K-59) / `CompanyRepository.findBySubdomain` -> `schemaName` -> `TenantContext`. Only `ACTIVE` companies resolve. Any new code path that changes a company's status/subdomain MUST call `TenantResolutionCache.evictAfterCommit`. `shouldNotFilter()` exempts ONLY `/api/v1/auth/company/**`, `/api/v1/platform/**`, `/actuator/**`. Login, `/me`, `/auth/platform-switch` ARE tenant-specific.
 - **Do NOT validate tenant in the controller** — the filter is the single responsibility owner. Null context -> resolver returns `"public"` (public-schema data reachable).
 - Services switching tenant programmatically MUST use `tenant/TenantContextExecutor`: `inTenantContext(schema, action)` (set-and-restore) and `withoutTenantContext(action)` (public-schema window). Hand-rolled `setCurrentTenant`/`clear` pairs are FORBIDDEN ([RISK-10](../docs/DECISIONS.md#risk-10) — a missing restore leaks the tenant across pooled threads).
 - `X-Tenant-ID` header fallback is dev-profile only. `TenantContext` does NOT propagate across `@Async` without a `TaskDecorator` ([RISK-10]; `@EnableAsync` currently absent).

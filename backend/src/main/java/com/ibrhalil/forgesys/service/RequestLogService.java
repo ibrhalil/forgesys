@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
 /**
@@ -75,6 +76,12 @@ public class RequestLogService {
                 throw ex;
             }
         }
+    }
+
+    /** {@code RequestLogPurgeJob} hook — deletes the current tenant's rows older than the cutoff. */
+    @Transactional
+    public int purgeOlderThanForCurrentTenant(OffsetDateTime cutoff) {
+        return requestLogRepository.purgeOlderThan(cutoff);
     }
 
     private void resolveActor(RequestLog entry) {

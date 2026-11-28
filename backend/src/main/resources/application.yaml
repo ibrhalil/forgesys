@@ -42,6 +42,9 @@ management:
 forgesys:
   multi-tenancy:
     base-domain: ${BASE_DOMAIN:localhost}
+    # TenantFilter subdomain->schema cache. Suspend/terminate is immediate on the instance that
+    # handled it; other instances see it within this TTL. 0s disables the cache.
+    resolution-cache-ttl: ${TENANT_RESOLUTION_CACHE_TTL:30s}
   modules:
     # K-16 modules activated for every tenant at provisioning (and backfilled at
     # startup for pre-module-system tenants). Keys must exist in ModuleDefinition.
@@ -101,6 +104,8 @@ forgesys:
       refill-tokens: ${RATE_LIMIT_REFILL_TOKENS:20}
       refill-period-seconds: ${RATE_LIMIT_REFILL_PERIOD_SECONDS:60}
   audit:
+    # t_request_logs retention (RequestLogPurgeJob, daily 03:30 UTC). Audit/login-history are NOT purged.
+    request-log-retention-days: ${REQUEST_LOG_RETENTION_DAYS:90}
     # High-risk request body capture (K-27). Only mutating methods (POST/PUT/PATCH/DELETE)
     # on these paths will have their request body captured and masked.
     high-risk-paths:

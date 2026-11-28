@@ -37,7 +37,7 @@ export interface ThemePreset {
   };
 }
 
-export const THEME_PRESETS: ThemePreset[] = [
+const THEME_PRESETS: ThemePreset[] = [
   {
     id: 'indigo-modern',
     name: 'Modern Indigo & Slate',

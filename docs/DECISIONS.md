@@ -73,7 +73,7 @@ Standart haline gelmiş kararlar. Yeni gereksinim bunlardan biriyle çelişirse 
 - **Bağlam:** Kurumsal platform için farklı amaçlara hizmet eden ayrı log katmanları gerekli.
 - **Karar:** (1) `t_audit_logs` (admin aksiyon; `@AuditLog` AOP ile yazılır; append-only trigger + yetki değişim delta JSON) (2) `t_login_history` (her login denemesi, success + failure; append-only) (3) `t_request_logs` (request metadata + high-risk yollarda maskeli body) + MDC traceId (`X-Request-Id`). Read side: `/audit-logs`, `/login-history`, `/request-logs` (`iam:audit:read`). Yazılar `REQUIRES_NEW` + best-effort.
 - **Durum:** UYGULANDI (core 2026-07-27; request-logs katmanı K-27 ile 2026-08-23).
-- **K-19 amend (2026-11-28):** `t_request_logs` yalnız `/api/**` isteklerini yazar — gömülü SPA (K-57) her asset/chunk indirmesi için bir INSERT üretiyordu (log gürültüsü + istek başına yazma). Body context yine her istekte temizlenir. Kilit: `RequestLogFilterChainTest.skipsWriteForSpaRequestsOnTenantHost`.
+- **K-19 amend (2026-11-28):** `t_request_logs` yalnız `/api/**` isteklerini yazar — gömülü SPA (K-57) her asset/chunk indirmesi için bir INSERT üretiyordu (log gürültüsü + istek başına yazma). Body context yine her istekte temizlenir. Kilit: `RequestLogFilterChainTest.skipsWriteForSpaRequestsOnTenantHost`. **Retention:** `RequestLogPurgeJob` (günlük 03:30 UTC, tenant başına set-and-restore + try/catch) `forgesys.audit.request-log-retention-days` (default 90, `REQUEST_LOG_RETENTION_DAYS`) gününden eski satırları siler; `t_audit_logs`/`t_login_history` append-only kalır, purge edilmez. GET loglaması bilinçli olarak korunur (kullanıcı kararı 2026-11-28: "kim neyi görüntüledi" izi kalsın; tablo büyümesini retention sınırlar).
 
 ### K-20
 **Admin/User/Log UI önceliği**
@@ -337,7 +337,14 @@ Standart haline gelmiş kararlar. Yeni gereksinim bunlardan biriyle çelişirse 
 - **Uygulama (7 faz):** IAM roles+groups (`/new` route, `Edit*Modal` silindi, liste Assign modalları detail'deki inline section'a), permissions (aynı), projects (`/new` + **hiç olmayan proje düzenleme eklendi**), tasks (`/projects/:id/tasks/:taskId` sayfası; board modalı sadece quick-create), custom-apps (`apps/new` + app inline edit; record `apps/:id/records/new|:recordId` sayfası — tek-kayıt GET olmadığından kayıt verisi bounded records fetch'ten; kırık `/custom-apps/:id` linkleri `apps/:id`'ye düzeltildi), platform (`<a href>` → SPA `Link`, service-account create sayfası; RawKeyModal kaldı).
 - **Kullanıcı kararları:** kapsam IAM+projects+tasks+custom-apps+platform; task edit tam sayfa (overlay değil); record da sayfaya taşındı; küçük yardımcı işlemler modal kalır; kanban quick-create + property/view + Drawer dokümante istisna.
 - **Durum:** UYGULANDI (2026-09-06). FE lint temiz + 389/389 Vitest + prod build; e2e `module-crud.spec` yeni sayfa akışına güncellendi (jar rebuild sonrası koşulmalı). Plan dosyası tamamlandı → silindi.
-- **Etki:** Tüm entity ekranları tek desende; yeni ekran referansı `UserDetailPage` + `DetailPagePatternDemo`. Silinen modallar: `EditRoleModal`, `EditGroupModal`, `CustomAppFormModal`, `RecordFormModal`, `CreateProjectModal`, `PermissionFormModal`, `CreateServiceAccountModal`, `AssignPermissionsModal`, `AssignGroupRolesModal`. Kullanılmayan i18n anahtarları (`*.newTitle`, `*.editing` vb.) budandı. Açık takip: e2e koşumu (jar rebuild gerekli).
+- **Etki:** Tüm entity ekranları tek desende; yeni ekran referansı `UserDetailPage` + `DetailPagePatternDemo`. Silinen modallar: `EditRoleModal`, `EditGroupModal`, `CustomAppFormModal`, `RecordFormModal`, `CreateProjectModal`, `PermissionFormModal`, `CreateServiceAccountModal`, `AssignPermissionsModal`, `AssignGroupRolesModal`. Kullanılmayan i18n anahtarları (`*.newTitle`, `*.editing` vb.) budandı. ~~Açık takip: e2e koşumu (jar rebuild gerekli).~~ Kapandı (2026-11-28): kök neden reactor sırasıydı (frontend backend'den SONRA build ediliyor → jar bir önceki SPA'yı gömüyordu); modül sırası düzeltildi, e2e 5/5.
+
+### K-59
+**Tenant çözümleme önbelleği (subdomain → schema, kısa TTL)**
+- **Bağlam:** `TenantFilter` her tenant isteğinde `public.t_companies`'e bir sorgu atıyordu (ölçüm: 10 istek = 10 sorgu). Schema-per-tenant modelinde her istek zaten tenant şemasına gidiyor; çözümleme maliyeti istek başına sabit ek yüktü.
+- **Karar:** `tenant/TenantResolutionCache` — in-process `ConcurrentHashMap`, TTL `forgesys.multi-tenancy.resolution-cache-ttl` (default 30s, `TENANT_RESOLUTION_CACHE_TTL`; `0s` kapatır). (1) **Yalnız pozitif** sonuç (ACTIVE şirket) önbelleğe girer — bilinmeyen/aktif olmayan subdomain her seferinde DB'ye gider; rastgele host'lar haritayı büyütemez. (2) Anahtar = DB sorgusuna giden değerin aynısı (eşleme semantiği değişmez). (3) `PlatformCompanyService.updateStatus` **commit SONRASI** evict eder (commit öncesi evict, eşzamanlı isteğin eski ACTIVE satırla yeniden doldurmasına izin verirdi). Şirket subdomain/schema'sı oluşturma sonrası değişmez, silme yolu yok → tek invalidation noktası. Yeni dependency yok (Caffeine/Redis değil).
+- **Kullanıcı kararı:** diğer instance'larda askıya alma gecikmesi en fazla 30 sn kabul (prod şu an tek container — aynı instance'ta anında).
+- **Durum:** UYGULANDI (2026-11-28). Ölçüm: 10 istek → 1 sorgu. Test profili `0s` (testler status'u repository üzerinden değiştirir, servis evict'ini atlar); önbellek `TenantResolutionCacheTest` (TTL, negatif-yok, anahtar izolasyonu, commit-sonrası evict) + `PlatformCompanyServiceTest` (evict çağrısı) ile kilitli. Çoklu instance'a geçilirse: Redis pub/sub invalidation değerlendirilir (o zamana kadar TTL sınırı yeterli).
 
 ---
 
@@ -358,7 +365,7 @@ Standart haline gelmiş kararlar. Yeni gereksinim bunlardan biriyle çelişirse 
 
 ### RISK-14
 **oauth2-resource-server auto-config filter**
-- **Durum:** ÇÖZÜLDÜ. Auto-config jwt filter AKTİF EDİLMEZ (`.oauth2ResourceServer()` çağrılmaz); custom `JwtAuthenticationFilter` (revoke kontrolleri için gerekli).
+- **Durum:** ÇÖZÜLDÜ. Auto-config jwt filter AKTİF EDİLMEZ (`.oauth2ResourceServer()` çağrılmaz); custom `JwtAuthenticationFilter` (revoke kontrolleri için gerekli). Kilit (2026-11-28): `SecuritySmokeTest.chainUsesCustomJwtFilterNotTheResourceServerAutoFilter` — zincirde `BearerTokenAuthenticationFilter` olmamalı.
 
 ### RISK-15
 **DateTimeProvider**
@@ -441,9 +448,9 @@ Standart haline gelmiş kararlar. Yeni gereksinim bunlardan biriyle çelişirse 
 - **Durum:** ÇÖZÜLDÜ. SecurityContext userId + `"system"` fallback; RISK-3'ü kapatır.
 
 ### RISK-34
-**SB4 deprecated starter POM'ları (P2) — AÇIK**
+**SB4 deprecated starter POM'ları (P2)**
 - **Bağlam:** SB4 modularizasyonu ile deprecated: `oauth2-resource-server`→`security-oauth2-resource-server`, `web`→`webmvc`, flyway için `spring-boot-starter-flyway`; ayrıca `HttpMessageConverters` deprecated (SB4).
-- **Durum:** Açık — build-risk; ayrı değerlendirilir (bilinçli erteli).
+- **Durum:** ÇÖZÜLDÜ (2026-11-28, SB 4.2.0 üzerinde). İki starter yenisiyle değişti (bağımlılık setleri birebir / üst küme — 4.2.0 POM'larında yalnız bu ikisi deprecated); flyway starter zaten kullanımda; kodda `HttpMessageConverters` kullanımı yok. RISK-14 davranışı testle kilitlendi.
 
 ### RISK-35
 **Last-admin lockout (P0)**

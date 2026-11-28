@@ -1,16 +1,22 @@
 package com.ibrhalil.forgesys.security;
 
+import com.ibrhalil.forgesys.security.jwt.JwtAuthenticationFilter;
 import jakarta.servlet.Filter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
+import org.springframework.security.web.FilterChainProxy;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -41,6 +47,20 @@ class SecuritySmokeTest {
         mockMvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(securityFilter)
                 .build();
+    }
+
+    /** RISK-14 lock: the resource-server starter must never activate its auto JWT filter. */
+    @Test
+    void chainUsesCustomJwtFilterNotTheResourceServerAutoFilter() {
+        FilterChainProxy proxy = context.getBean(FilterChainProxy.class);
+        List<Class<?>> filterTypes = proxy.getFilterChains().stream()
+                .flatMap(chain -> chain.getFilters().stream())
+                .<Class<?>>map(Object::getClass)
+                .toList();
+
+        assertThat(filterTypes)
+                .contains(JwtAuthenticationFilter.class)
+                .doesNotContain(BearerTokenAuthenticationFilter.class);
     }
 
     @Test
