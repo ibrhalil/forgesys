@@ -4,9 +4,10 @@
 FROM node:24-alpine AS frontend-builder
 WORKDIR /app/frontend
 
-# Copy dependencies list and install
-COPY frontend/package.json frontend/.npmrc ./
-RUN npm install --include=optional --no-package-lock
+# Exact dependency tree from the committed lock (K-60); npm ci picks the musl
+# native bindings recorded there for every platform.
+COPY frontend/package.json frontend/package-lock.json frontend/.npmrc ./
+RUN npm ci --no-audit --no-fund
 
 # Copy code and build
 COPY frontend/ ./

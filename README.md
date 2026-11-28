@@ -81,11 +81,11 @@ docker compose up -d
 # 3b. Frontend — Vite dev server http://localhost:3000
 cd frontend
 nvm use                              # Node 24.19.0 (.nvmrc'den) — ilk sefer zorunlu
-npm install --include=optional       # lock dosyası üretmeden lokal kurulum
+npm ci                               # package-lock.json'daki birebir ağaç
 npm run dev                          # /api -> http://localhost:8080 proxy
 ```
 
-> Proje `package-lock.json` kullanmaz (`.npmrc`: `package-lock=false`). Doğrudan bağımlılık sürümleri `package.json` içinde tam sürüm olarak sabittir; Maven ve Docker da `npm install --include=optional --no-package-lock` çalıştırır. Böylece native optional paketler kurulumu yapan işletim sistemine göre seçilir.
+> `frontend/package-lock.json` commit'lenir ([K-60](docs/DECISIONS.md#k-60)); yerel, CI, Maven ve Docker hepsi `npm ci` ile aynı ağacı kurar. Lock tüm platformların native optional paketlerini (rolldown/lightningcss/oxlint/tailwind-oxide — glibc + musl) içerir; `npm ci` kurulumu yapan işletim sistemininkini seçer. Bağımlılık eklerken/güncellerken `npm install <paket>@<sürüm>` (lock'u günceller) ve lock'u da commit'le.
 
 - Uygulama: http://localhost:8080 · Frontend: http://localhost:3000
 - **Platform konsolu:** http://localhost:3000/platform/login (dev: `platform-admin@forgesys.dev` / `change-me-platform-admin`) — bare host, subdomain yok
@@ -174,7 +174,7 @@ docker compose -f docker-compose-prod.yml up -d --build
 Frontend mock veriye düşer, backend çevrimdışı modda simülasyon çalıştırır:
 
 ```bash
-cd frontend && npm install --include=optional && npm run dev
+cd frontend && npm ci && npm run dev
 ```
 
 ## Build Komutları
@@ -185,7 +185,7 @@ Hızlı başlangıç yukarıda. Bu bölüm **geliştirme/referans** için tüm y
 
 ```bash
 # Full build — tüm modüller (common, persistence, backend, frontend) + testler.
-# frontend-maven-plugin npm install/build çalıştırır, çıktıyı backend jar'a gömer.
+# frontend-maven-plugin npm ci + build çalıştırır, çıktıyı backend jar'a gömer.
 ./mvnw clean install
 
 # Sadece backend + upstream (frontend build yok — hızlı). CI bunu kullanır.
@@ -225,7 +225,7 @@ Hızlı başlangıç yukarıda. Bu bölüm **geliştirme/referans** için tüm y
 
 ```bash
 cd frontend
-npm install --include=optional   # lock dosyası yok (.npmrc: package-lock=false)
+npm ci                           # lock'taki birebir ağaç (K-60)
 npm run lint                     # oxlint
 npm test                         # vitest run (jsdom + React Testing Library)
 npm run build                    # tsc -b && vite build -> dist/
@@ -405,7 +405,7 @@ Kurallar: Subject <72 karakter, küçük harfle başlasın, nokta ile bitmesin, 
 - **Flyway validation hatası (checksum mismatch / applied migration not resolved) startup'ta** -> migration geçmişi pre-1.0.0 squash'ı ile alan-bazlı `V1.x` baseline ailesine indirildi ([K-36](docs/DECISIONS.md#k-36), 2026-08-22); 2026-08-27 consolidation'da `V1.x` ailesi location başına tek `V1__baseline.sql`'e indirildi (public `V1`+`V1.1`+`V3`, tenant `V1`..`V1.3`) ve `public/V4` → `public/V3` olarak yeniden numaralandı. Bu tarihten önce kurulan **tüm** local DB'ler sıfırlanmalı: `docker compose down && rm -rf infra/data/postgres && docker compose up -d` — taze DB'de baseline'lar baştan koşar.
 - **Backend ayağa kalkıyor ama frontend static servis etmiyor** -> `./mvnw clean install` (tüm modülleri yeniden build).
 - **Frontend "Backend DOWN" gösteriyor** -> Backend çalışmıyor; başlat veya mock veriyle devam et (normal davranış).
-- **Vite/Rolldown/Lightning CSS native binding bulunamıyor** -> Node 20.20.2'yi (`nvm use`) kullanıp `node_modules` dizinini temizleyerek `npm install --include=optional` çalıştır.
+- **Vite/Rolldown/Lightning CSS native binding bulunamıyor** -> `nvm use` (Node 24, `.nvmrc`) sonra `rm -rf node_modules && npm ci`. Lock'ta binding eksikse (`npm ls @rolldown/binding-*` ile kontrol) lock'u yeniden üret: `rm -rf node_modules package-lock.json && npm install`.
 - **Metrics/Prometheus erişimi** -> Dev: `curl localhost:8080/actuator/prometheus` (aynı port, auth'suz). Prod: `curl localhost:8081/actuator/prometheus` (management port 8081, internal network — Prometheus scraper aynı Docker network'ünde olmalı). `/actuator/metrics` dev/test'te açık; prod'da kapalı. Dev/test'te `/actuator/metrics` auth gerektirir (cookie'li tarayıcıda çalışır).
 
 ## Dahası
