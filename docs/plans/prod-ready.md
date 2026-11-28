@@ -46,7 +46,7 @@ one at a time.
 - [x] `docs/plans/update-optimize.md` deleted
 
 ### Phase D — Deferred items, one at a time (each its own step + user OK)
-- [ ] Architecture records: startup O(tenants) threshold → migration job; K-36 "no squash after first prod tenant"; RISK: `search_path` vs PgBouncer transaction pooling
+- [x] Architecture records (2026-11-29): RISK-37 (startup tenant passes — measured 104 tenants → 4.9 s startup, ≈10 ms/schema idle; triggers for a one-shot `migrate` service; follow-up drift metric → ROADMAP), K-36 amend + frozen #15 (committed migrations immutable from the first prod deploy), RISK-38 (session-level `search_path` → only session-mode poolers). persistence/AGENTS carries both rules
 - [ ] Request-log index review (needs a tenant migration — ask first, RISK-16)
 - [ ] TypeScript 7 / Java 25 — re-ask
 - [ ] Conditional: large-file splits, remaining 7 lint warnings
@@ -68,3 +68,4 @@ one at a time.
 - 2026-11-28 — P9 fix implemented: public-config endpoint (+AuthCompanyControllerTest), lib/tenantHost, LoginPage redirect to tenant subdomain, VerifyTenantPage direct tenant link, tenantStore 3-label heuristic removed. Frontend 418/418. NEXT: rebuild the scratch prod stack copy, re-run the HTTPS e2e (expect 5/5), then full `mvn clean install`; then Phase C (docs) and D (deferred). Uncommitted. Session stopped at usage limit.
 - 2026-11-29 — Phase B DONE (P9 verified on the HTTPS prod stack, 5/5). K-62 → UYGULANDI. Next: Phase C (docs).
 - 2026-11-29 — Phase C DONE: docs cleaned; link/anchor check over all tracked .md = 0 broken. Next: Phase D (deferred items, one at a time with user OK). Note: ROADMAP links this plan — repoint when the plan is deleted.
+- 2026-11-29 — Phase D item 1 (architecture records) done; docs only.

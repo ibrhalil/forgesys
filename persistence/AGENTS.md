@@ -31,7 +31,7 @@ Rules:
 
 Strategy + request lifecycle: [ARCHITECTURE.md](../docs/ARCHITECTURE.md#schema-per-tenant-modeli). Persistence-specific:
 
-- `SchemaPerTenantConnectionProvider` validates schema names with `^[a-z0-9_]+$` (SQL injection defense); `SET search_path` on getConnection, reset on releaseConnection.
+- `SchemaPerTenantConnectionProvider` validates schema names with `^[a-z0-9_]+$` (SQL injection defense); `SET search_path` on getConnection, reset on releaseConnection. Session-level `SET` → a pooler in front of PostgreSQL must run in **session** mode; transaction/statement pooling leaks tenants ([RISK-38](../docs/DECISIONS.md#risk-38)).
 - `TenantIdentifierResolver` reads `TenantContext`, returns `"public"` when null/blank.
 - **Master schema (`public`):** `Company`, `TenantVerificationToken`, `Plan`, `Subscription` (one active per company, partial unique), `TenantModule` (per `(company_id, module_key)`, key NOT an FK), `PlatformUser`/`PlatformApiKey`/`PlatformAuditLog` (K-50; API keys stored as SHA-256 digest only; platform audit append-only).
 - **Tenant schema (`tenant_<subdomain>`, lowercase, dashes -> `_`):** User/Role/Permission/Group + join tables. `CompanyStatus`: `PROVISIONING` -> `ACTIVE` (K-21 verify) -> `SUSPENDED`/`TERMINATED`.
@@ -47,6 +47,7 @@ src/main/resources/db/migration/
 
 - **Current trees:** public `V1__baseline` (`t_companies` + tokens, RISK-30 digest baked in), `V2__plans_subscriptions_modules`, `V3__platform_identity`; tenant `V1__baseline` (IAM + RBAC + audit triggers + projects/tasks), `V2__request_logs`, `V3__project_container`, `V4__user_auth_tokens`, `V5__purge_retired_platform_permissions`, `V6__saved_views`. **The next public migration is `V4`, tenant `V7`.** (File contents = the SQL itself; read them there.)
 - A new tenant migration that affects existing tenants REQUIRES `TenantMigrationRunner` ([RISK-16](../docs/DECISIONS.md#risk-16) — backend, `@Profile("!test")`, iterates `t_companies` at startup, per-tenant try/catch).
+- **Committed migrations are immutable once prod exists** (K-36 amend): never edit, merge, renumber or delete a `V*` file — only add `V(n+1)`. A checksum change stops prod startup (public) or silently strands tenants (RISK-37).
 - `baselineOnMigrate` intentionally NOT used — fresh DBs only since the K-36 squash (a baseline would silently skip V1 on a non-empty schema).
 - **Module migrations live under `db/migration/module/<key>/` — deliberately OUTSIDE `tenant/`** (Flyway scanning is recursive; a module subtree inside `tenant/` would collide on versions). They run against per-module histories `flyway_schema_history_mod_<key>`, versioning independently from V1. Ordering: `TenantMigrationRunner` applies the core tree BEFORE `ModuleSyncRunner` re-syncs module trees (module V2 files may reference V3 core columns).
 - K-45: project name uniqueness is PER-TYPE (`uk_projects_type_name` partial) — each type is its own naming namespace; default "Genel" containers are inserted by the module V2 migrations, not by core DDL.
