@@ -50,7 +50,7 @@ sequenceDiagram
 
     B->>TF: GET /api/v1/users<br/>Host: acme.forgesys.app
     TF->>TF: extractSubdomain(Host) → "acme"
-    TF->>DB: CompanyRepository.findBySubdomain("acme")
+    TF->>DB: CompanyRepository.findBySubdomain("acme")<br/>(TenantResolutionCache miss only — 30s TTL, K-59)
     DB-->>TF: Company{schemaName: "tenant_acme"}
     TF->>CTX: setCurrentTenant("tenant_acme")
     TF->>DS: chain.doFilter()

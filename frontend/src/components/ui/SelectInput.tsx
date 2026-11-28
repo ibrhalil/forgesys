@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useId } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import { components as RSComponents } from 'react-select';
 import RSelect from 'react-select';
@@ -96,10 +96,8 @@ export function SelectInput<V>({
   size = 'md',
 }: SelectInputProps<V>) {
   const { t } = useT();
-  const inputId = useMemo(
-    () => id ?? (label ? `sel-${label.toLowerCase().replace(/\s+/g, '-')}` : `sel-${Math.random().toString(36).slice(2)}`),
-    [id, label],
-  );
+  const generatedId = useId();
+  const inputId = id ?? (label ? `sel-${label.toLowerCase().replace(/\s+/g, '-')}` : `sel-${generatedId}`);
   const portal =
     menuPortalTarget !== undefined ? menuPortalTarget : typeof document !== 'undefined' ? document.body : null;
 

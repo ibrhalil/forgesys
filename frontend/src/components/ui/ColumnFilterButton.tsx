@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { LuListFilter, LuX } from 'react-icons/lu';
 import { cn } from '../../lib/cn';
+import { operatorNeedsNoValue } from '../../lib/filterOperators';
 import { useT } from '../../lib/i18n';
 import type { SelectOption } from '../../lib/select';
 import type { FilterCriteria, FilterOperator } from '../../types';
@@ -33,10 +34,7 @@ const BOOLEAN_OPS: FilterOperator[] = ['EQ', 'IS_NULL', 'IS_NOT_NULL'];
 const SELECT_OPS: FilterOperator[] = ['EQ', 'NOT_EQ', 'IS_NULL', 'IS_NOT_NULL'];
 const MULTI_OPS: FilterOperator[] = ['IN', 'NOT_IN', 'IS_NULL', 'IS_NOT_NULL'];
 
-/** Operators that carry no value (IS_NULL / IS_NOT_NULL). */
-export const operatorNeedsNoValue = (op: FilterOperator): boolean => op === 'IS_NULL' || op === 'IS_NOT_NULL';
-
-export function defaultOperators(control: ColumnFilterControl): FilterOperator[] {
+function defaultOperators(control: ColumnFilterControl): FilterOperator[] {
   switch (control) {
     case 'text':
       return TEXT_OPS;

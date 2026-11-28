@@ -16,6 +16,7 @@ import com.ibrhalil.forgesys.persistence.repository.ProjectRepository;
 import com.ibrhalil.forgesys.persistence.repository.SubscriptionRepository;
 import com.ibrhalil.forgesys.persistence.repository.TenantModuleRepository;
 import com.ibrhalil.forgesys.persistence.repository.UserRepository;
+import com.ibrhalil.forgesys.tenant.TenantResolutionCache;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -68,6 +69,8 @@ class PlatformCompanyServiceTest {
     @Mock
     private PlatformUserRepository platformUserRepository;
     @Mock
+    private TenantResolutionCache tenantResolutionCache;
+    @Mock
     private ObjectProvider<PlatformCompanyService> self;
 
     private PlatformCompanyService platformCompanyService;
@@ -78,7 +81,7 @@ class PlatformCompanyServiceTest {
                 platformCompanyListQueryExecutor, subscriptionRepository, planRepository,
                 tenantModuleRepository, planLimitService, moduleActivationService,
                 userRepository, projectRepository, customAppRepository, noteRepository,
-                platformAuditService, platformUserRepository, self);
+                platformAuditService, platformUserRepository, tenantResolutionCache, self);
         // getReport routes the counting tx through the self proxy; in the unit
         // test that just circles back to the same (proxy-less) instance.
         lenient().when(self.getObject()).thenReturn(platformCompanyService);
@@ -96,6 +99,8 @@ class PlatformCompanyServiceTest {
         platformCompanyService.updateStatus(id, CompanyStatus.SUSPENDED);
 
         assertThat(company.getStatus()).isEqualTo(CompanyStatus.SUSPENDED);
+        // Leaving ACTIVE must drop the cached subdomain -> schema mapping (after commit).
+        verify(tenantResolutionCache).evictAfterCommit("acme");
         // No SecurityContext in the unit test -> actor falls back to SYSTEM.
         verify(platformAuditService).record(isNull(), eq(PlatformAuditService.ACTOR_SYSTEM),
                 eq(PlatformAuditService.ACTION_COMPANY_STATUS_UPDATED), eq("Company"), eq(id),
@@ -113,6 +118,7 @@ class PlatformCompanyServiceTest {
 
         verify(companyRepository, never()).save(any(Company.class));
         verify(platformAuditService, never()).record(any(), any(), any(), any(), any(), any());
+        verify(tenantResolutionCache, never()).evictAfterCommit(any());
     }
 
     /* ── subscription ── */
@@ -240,6 +246,7 @@ class PlatformCompanyServiceTest {
         company.setName(name);
         company.setStatus(status);
         company.setSchemaName("tenant_" + name.toLowerCase());
+        company.setSubdomain(name.toLowerCase());
         return company;
     }
 

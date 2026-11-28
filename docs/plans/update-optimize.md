@@ -82,37 +82,42 @@ Evidence: prod-like jar + Playwright audit (scratchpad script; 14 routes × desk
 - [x] Home page: user chose to keep Projects (no dashboard / stat banners)
 - [x] Graduated: DECISIONS K-54 amend 2 + K-19 amend; `frontend/AGENTS.md` dark-theme + on-accent rules
 
-### Phase 3 — Spring Boot 4.1.1 → 4.2.0
-- [ ] Bump `spring-boot.version`, `springdoc.version` (3.2.x), `hibernate-jpamodelgen.version` = BOM's `hibernate.version`
-- [ ] Read SB 4.2 release notes / deprecations; fix compile + test breakage
-- Verify: `mvn clean install`; gated ITs; `npm run e2e` (prod-like jar)
+### Phase 3 — Spring Boot 4.1.1 → 4.2.0 — DONE locally 2026-11-28
+- [x] Bump `spring-boot.version` 4.2.0, `springdoc.version` 3.2.1 (built on SB 4.2.0), `hibernate-jpamodelgen.version` 7.4.15.Final (= BOM `hibernate.version`), `lombok.version` 1.18.48 (= BOM; the processor path must match the compile classpath — 4.1.1 BOM had 1.18.46)
+- [x] SB 4.2 release notes reviewed: none of the breaking items apply (forwarded-header/Tomcat redirect props, `pathmatch`, `ignored-meters`, Redis master-replica, RestTemplate/TestRestTemplate, Jvm*MeterConventions — all unused). Compile: no deprecation notes
+- [x] Startup deprecation HHH90000025 fixed: explicit `PostgreSQLDialect` removed from dev/prod yaml (auto-detected; test keeps `H2Dialect` — H2 runs in PG mode)
+- Verify: `mvn clean install -pl backend -am` 810 ✓; gated ITs 20/20 on real PG/Redis ✓; jar boots on SB 4.2.0 (only expected dev WARNs) ✓; e2e 5/5 ✓
 
-### Phase 4 — RISK-34: SB4 starter renames (closes RISK-34)
-- [ ] `spring-boot-starter-web` → `spring-boot-starter-webmvc`; `…-oauth2-resource-server` → `spring-boot-starter-security-oauth2-resource-server`
-- [ ] Replace deprecated `HttpMessageConverters` usage
-- [ ] DECISIONS.md RISK-34 → ÇÖZÜLDÜ
-- Verify: `mvn clean install` with no deprecation warnings for these starters; e2e
+### Phase 4 — RISK-34: SB4 starter renames (closes RISK-34) — DONE locally 2026-11-28
+- [x] `spring-boot-starter-web` → `spring-boot-starter-webmvc`; `…-oauth2-resource-server` → `spring-boot-starter-security-oauth2-resource-server` (4.2.0 POM descriptions: only these two deprecated; replacement dependency sets identical / superset)
+- [x] `HttpMessageConverters`: no usage in code — nothing to replace
+- [x] RISK-14 lock added (`SecuritySmokeTest`: chain has `JwtAuthenticationFilter`, never `BearerTokenAuthenticationFilter`)
+- [x] DECISIONS.md RISK-34 → ÇÖZÜLDÜ, RISK-14 lock noted
+- Verify: `mvn clean install -pl backend -am` 811 ✓; gated ITs + SecuritySmokeTest 23/23 on real PG/Redis ✓; e2e 5/5 ✓
 
-### Phase 5 — Request-log cost (F5 + F6) — needs decision D1
-- [ ] Add `t_request_logs` retention purge to the scheduled job (config `forgesys.audit.request-log-retention-days`, default per D1)
-- [ ] Apply D1 write-path choice (see Decisions pending)
-- [ ] Re-check indexes vs. actual query surface (request-logs list filters) — drop unused ones only via a new tenant migration (ask first, RISK-16)
-- Verify: purge test (H2) + `RequestLogFilterChainTest` still green
+### Phase 5 — Request-log cost (F5 + F6) — DONE locally 2026-11-28 (D1 = keep all)
+- [x] `t_request_logs` retention: `RequestLogPurgeJob` (daily 03:30 UTC, per-tenant set-and-restore + try/catch), `forgesys.audit.request-log-retention-days` default 90 (`REQUEST_LOG_RETENTION_DAYS`), JPQL bulk DELETE on `created_at` (indexed). Table has no append-only trigger (audit/login-history do, untouched). Tests: `RequestLogPurgeJobTest` (cutoff, per-tenant schema, isolation, no ThreadLocal leak), `RequestLogRetentionQueryTest` (H2: only rows past cutoff deleted)
+- [x] D1 write-path: user decided 2026-11-28 → keep logging all `/api` requests ("who viewed what" trail kept); asset logging already removed in 2.5a
+- [ ] Index review (5 indexes) — needs a new tenant migration → ask first (RISK-16); deferred
+- Verify: `mvn clean install -pl backend -am` 814 ✓
 
-### Phase 6 — Tenant resolution cache (F4) — needs decision D2
-- [ ] Measure first: statement count for a typical tenant GET (Hibernate statistics in a test)
-- [ ] In-process subdomain→schema cache with short TTL; evict on company status/subdomain change (`PlatformCompanyService` status transitions)
-- [ ] Test: SUSPENDED company stops resolving immediately on the same instance; TTL bound documented for multi-instance
-- Verify: statement count drops by 1/request; tenant-isolation tests green
+### Phase 6 — Tenant resolution cache (F4) — DONE locally 2026-11-28 (D2 = 30s)
+- [x] Measured on the dev jar (SQL log, 10 tenant requests): TTL 0 → 10 `t_companies` lookups; TTL 30s → 1
+- [x] `tenant/TenantResolutionCache` (positive-only, key = DB query input, `ConcurrentHashMap`, no new dependency); `TenantFilter` resolves through it; `PlatformCompanyService.updateStatus` evicts after commit (sole status/subdomain mutation of an ACTIVE company)
+- [x] Config `forgesys.multi-tenancy.resolution-cache-ttl` (30s; test profile 0s — tests flip status via the repository)
+- [x] Docs: DECISIONS K-59 (+ K-58 open e2e follow-up closed), ARCHITECTURE lifecycle diagram, backend/AGENTS TenantFilter rule (new status paths must evict)
+- Verify: `TenantResolutionCacheTest` 6 + `PlatformCompanyServiceTest` evict asserts; backend 820 ✓; gated ITs 20/20 ✓; e2e 5/5 (dev profile = cache ON) ✓
 
-### Phase 7 — Frontend hygiene (F8)
-- [ ] Remove the 10 `set-state-in-effect` patterns (derive during render / key-reset); keep behavior covered by existing tests
-- [ ] Measure bundle (`vite build` report); only split chunks / i18n if a chunk is clearly oversized
-- Verify: lint warnings ≤ 5; `npm test`; e2e
+### Phase 7 — Frontend hygiene (F8) — DONE locally 2026-11-28
+- [x] `set-state-in-effect`: 5 safe sites fixed in 2.5a; the remaining 7 are deliberate (async form seeding needs a component split; DataTable timer/scroll/ref effects are legitimate; QueryInspector is dev-only)
+- [x] `only-export-components` ×4: `operatorNeedsNoValue` → `lib/filterOperators.ts`; file-local `defaultOperators`, `refreshCountdownLabel`, `THEME_PRESETS` un-exported (restores Fast Refresh)
+- [x] `purity`: `SelectInput` id from `useId()` instead of `Math.random()` during render
+- [x] Bundle measured: initial JS 140 kB gzip (React 19 + router + query + shell). i18n dictionaries ~22 kB gzip for both locales — lazy-loading the inactive one saves ~11 kB but would make the sync `t()` async everywhere → not worth it; no chunk split
+- Verify: lint 16 → 7 warnings (all deliberate), 0 errors; `npm test` 406 ✓
 
 ### Phase 8 — Majors & platform (each its own decision, NOT committed to)
 - [ ] TypeScript 7 (native compiler) — spike branch, measure `tsc -b` time
-- [ ] Vitest 5 + jsdom 31 + jest-dom 8 together
+- [x] Vitest 5 + jsdom 31 + jest-dom 8 together (user picked 2026-11-28): 4.1.12 → 5.1.2, 30.1.3 → 31.0.1, 7.0.1 → 8.0.0. Peers/engines OK (vite 8, Node 24.19 ≥ jsdom's 24.15); `@testing-library/jest-dom/vitest` entry unchanged → no setup/config edits. Verify: fresh install 0 vulns, `tsc -b` ✓, 406/406 ✓ (15.1 s vs 18.0 s), lint 0 errors, build ✓
 - [ ] Java 21 → 25 LTS (+ evaluate virtual threads: TenantContext is ThreadLocal; pinning fixed in JDK 24+)
 - [ ] Startup O(tenants) passes (F7) — only when tenant count makes it visible
 - [ ] Large-file splits (F9) — only alongside feature work touching those files
@@ -137,3 +142,9 @@ Evidence: prod-like jar + Playwright audit (scratchpad script; 14 routes × desk
 - 2026-11-28 — Phase 2 landed locally (uncommitted): frontend minor/patch refresh, audit clean. Found + fixed F10 (reactor order shipped stale SPA in jar). Root pom edited (chokepoint, solo session).
 - 2026-11-28 — Phase 2.5 inserted (user: UI design + perf before Phase 3; D3 decided). 2.5a landed locally (uncommitted).
 - 2026-11-28 — 2.5b landed locally (uncommitted). Mobile card view landed. Dark theme approved + landed; Phase 2.5 COMPLETE (uncommitted). Graduated: K-54 amend (+ mobile auto-card) (self-hosted fonts, Inter body), K-19 amend (request log = `/api/**` only).
+- 2026-11-28 — Phase 1–2.5 committed locally as 1875890 (develop is protected → needs a feature branch + PR to push). Phase 3 landed locally (uncommitted).
+- 2026-11-28 — Phase 4 landed locally (uncommitted); RISK-34 closed.
+- 2026-11-28 — Phase 5 retention landed locally (uncommitted, default 90 days — user did not pick a value). D1 + index review remain open.
+- 2026-11-28 — D1 decided (keep all GET logs), D2 decided (30s). Phase 6 landed locally (uncommitted); K-59 recorded.
+- 2026-11-28 — Phase 7 landed locally (uncommitted). Phases 1–7 complete; Phase 8 items await individual user decisions.
+- 2026-11-28 — Phase 8: Vitest 5 trio landed locally (uncommitted). TS 7 and Java 25 not selected by the user.
