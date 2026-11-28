@@ -29,8 +29,10 @@
     <modules>
         <module>common</module>
         <module>persistence</module>
-        <module>backend</module>
+        <!-- frontend BEFORE backend: it copies dist/ into backend's static resources,
+             which must happen before backend is packaged (no dependency edge orders it). -->
         <module>frontend</module>
+        <module>backend</module>
     </modules>
 
     <dependencyManagement>

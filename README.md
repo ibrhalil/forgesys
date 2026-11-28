@@ -203,6 +203,11 @@ Hızlı başlangıç yukarıda. Bu bölüm **geliştirme/referans** için tüm y
 # SET search_path izolasyonunu + RISK-26 (mid-tx context switch) gerçek PG'de doğrular.
 ./mvnw -pl backend -am test -Dtest=CrossTenantIsolationTest -Dforgesys.pg.it=true -Dsurefire.failIfNoSpecifiedTests=false
 
+# Tüm gated IT'ler (gerçek PG + Redis) — CI integration job'unun birebir aynısı.
+./mvnw -pl backend -am test -Dtest='*IT,CrossTenantIsolationTest' -Dforgesys.pg.it=true -Dforgesys.redis.it=true -Dsurefire.failIfNoSpecifiedTests=false
+# OrbStack/Colima: Testcontainers /var/run/docker.sock arar; soket farklıysa önce:
+#   export DOCKER_HOST=unix://$HOME/.orbstack/run/docker.sock TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
+
 # Backend'i terminalden çalıştır (IDE yerine)
 ./mvnw -pl backend spring-boot:run
 

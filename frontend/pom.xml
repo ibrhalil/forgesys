@@ -31,6 +31,10 @@
                         <fileset>
                             <directory>dist</directory>
                         </fileset>
+                        <!-- Previous SPA copy: hashed chunks would otherwise accumulate in the jar -->
+                        <fileset>
+                            <directory>${project.parent.basedir}/backend/src/main/resources/static</directory>
+                        </fileset>
                     </filesets>
                 </configuration>
             </plugin>

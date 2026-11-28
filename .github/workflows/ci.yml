@@ -141,12 +141,13 @@ jobs:
       # Gerçek PG (tenant izolasyonu + modül aktivasyonu + JSONB search) ve
       # gerçek Redis (refresh rotation/reuse state machine) doğrulaması.
       # Gate'ler (-Dforgesys.pg.it / -Dforgesys.redis.it) bu job'da açık;
-      # H2 suite'i "backend" job'ında zaten koştuğu için yalnız 4 IT sınıfı
-      # seçilir (README'deki yerleşik komut pattern'i ile aynı).
+      # H2 suite'i "backend" job'ında zaten koştuğu için yalnız gated sınıflar
+      # seçilir. Pattern ile seçim: yeni *IT sınıfı otomatik dahil olur (sabit
+      # liste silinmiş sınıfa işaret edip 3 IT'yi sessizce dışarıda bırakmıştı).
       - name: Gated ITs (real PG + Redis)
         run: >-
           ./mvnw --no-transfer-progress -pl backend -am test
-          -Dtest=CrossTenantIsolationTest,ModuleActivationIT,AppBuilderIT,RedisRefreshTokenIT
+          -Dtest='*IT,CrossTenantIsolationTest'
           -Dforgesys.pg.it=true
           -Dforgesys.redis.it=true
           -Dsurefire.failIfNoSpecifiedTests=false

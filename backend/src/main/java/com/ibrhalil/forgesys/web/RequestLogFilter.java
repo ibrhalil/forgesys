@@ -72,6 +72,10 @@ public class RequestLogFilter extends OncePerRequestFilter {
                 // Table lives in tenant schemas only — skip instead of failing the insert.
                 return;
             }
+            if (!request.getRequestURI().startsWith("/api/")) {
+                // Embedded SPA shell/assets: one INSERT per chunk download is pure noise.
+                return;
+            }
 
             requestLogService.record(traceId, request.getMethod(), request.getRequestURI(), status, durationMs,
                     userId, username, ipAddress, userAgent, requestBody);

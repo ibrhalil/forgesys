@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { loadTablePreferences, saveTablePreferences } from './tablePreferences';
 
 /**
@@ -18,10 +18,9 @@ export function useClientPagination<T>(items: T[], defaultPageSize = 10, storage
   const totalPages = Math.max(1, Math.ceil(totalElements / pageSize));
 
   // Clamp when the source shrinks (filter/delete) so the view never sits past the last page.
+  // Adjusted during render (React's "storing information from previous renders" pattern).
   const effectivePage = Math.min(page, totalPages - 1);
-  useEffect(() => {
-    if (page !== effectivePage) setPage(effectivePage);
-  }, [page, effectivePage]);
+  if (page !== effectivePage) setPage(effectivePage);
 
   const setPageSize = (size: number) => {
     setPageSizeState(size);

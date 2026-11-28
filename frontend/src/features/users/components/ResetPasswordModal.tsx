@@ -35,7 +35,7 @@ export function ResetPasswordModal({ user, onClose }: { user: { id: string; emai
       </>}
     >
       <div className="flex flex-col gap-3">
-        <TextField label={t('common.newPassword')} type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder={t('common.min8')} hint={t('common.min8')} error={fieldErrors.newPassword ?? null} required />
+        <TextField label={t('common.newPassword')} type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} hint={t('common.min8')} error={fieldErrors.newPassword ?? null} required />
       </div>
     </Modal>
   );

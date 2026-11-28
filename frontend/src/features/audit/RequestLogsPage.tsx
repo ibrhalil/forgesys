@@ -115,11 +115,11 @@ export function RequestLogsPage() {
       header: t('requestLog.user'),
       sortKey: 'username',
       filter: { field: 'username', control: 'text' },
+      // Narrow list cell: the user id lives in the detail drawer (copyable).
       render: (l) => (
-        <div className="flex flex-col">
-          <span className="text-main">{l.username ?? '—'}</span>
-          {l.userId && <span className="text-xs text-muted">{l.userId}</span>}
-        </div>
+        <span className="block max-w-56 truncate text-main" title={l.username ?? undefined}>
+          {l.username ?? '—'}
+        </span>
       ),
     },
     {

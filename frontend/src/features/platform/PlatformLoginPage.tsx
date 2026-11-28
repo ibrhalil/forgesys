@@ -29,7 +29,7 @@ export function PlatformLoginPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center p-4">
-      <div className="w-full max-w-sm rounded-lg border border-glass bg-sidebar/90 p-8 shadow-2xl shadow-black/50 backdrop-blur-md">
+      <div className="w-full max-w-sm rounded-lg border border-glass bg-surface p-8 shadow-sm">
         <div className="mb-8 flex flex-col items-center gap-3 text-center">
           <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-accent text-2xl font-bold text-white shadow-sm shadow-accent/25">
             SF
@@ -52,7 +52,7 @@ export function PlatformLoginPage() {
               onChange={(e) => setEmail(e.target.value)}
               required
               autoComplete="email"
-              className={INPUT_BASE}
+              className={`${INPUT_BASE} border-glass`}
             />
           </div>
 
@@ -68,7 +68,7 @@ export function PlatformLoginPage() {
               placeholder="••••••••"
               required
               autoComplete="current-password"
-              className={INPUT_BASE}
+              className={`${INPUT_BASE} border-glass`}
             />
           </div>
 

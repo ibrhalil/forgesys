@@ -158,7 +158,7 @@ export function SavedViewsMenu({ storageKey, state, onApply, onApplyPrefs }: Sav
                 type="button"
                 onClick={save}
                 disabled={!name.trim() || saveMutation.isPending}
-                className="shrink-0 rounded-md bg-accent px-2.5 text-xs font-semibold text-surface transition-colors hover:bg-accent-deep focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:opacity-50"
+                className="shrink-0 rounded-md bg-accent px-2.5 text-xs font-semibold text-white transition-colors hover:bg-accent-deep focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:opacity-50"
               >
                 {t('savedViews.save')}
               </button>

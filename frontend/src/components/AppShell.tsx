@@ -7,6 +7,7 @@ import { NAV_GROUPS, NAV_ITEMS, type NavItem } from '../app/Navigation';
 import { BreadcrumbTargetContext } from './BreadcrumbTargetContext';
 import { ImpersonationBanner } from './ImpersonationBanner';
 import { LanguageToggle } from './LanguageToggle';
+import { ThemeToggle } from './ThemeToggle';
 import { ConfirmDialog } from './ui/ConfirmDialog';
 import { Spinner } from './ui/Spinner';
 import { useT } from '../lib/i18n';
@@ -149,6 +150,10 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           <span className="text-[11px] font-semibold uppercase tracking-wider text-muted/70">{t('nav.language')}</span>
           <LanguageToggle />
         </div>
+        <div className="flex items-center justify-between px-1">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted/70">{t('nav.theme')}</span>
+          <ThemeToggle />
+        </div>
 
         <div className="flex items-center gap-2">
           <NavLink
@@ -200,10 +205,12 @@ export function AppShell() {
   const drawerRef = useRef<HTMLElement>(null);
 
   // Route changes always close the drawer — onNavigate covers link taps, this is
-  // the safety net for any other navigation while it is open.
-  useEffect(() => {
+  // the safety net for any other navigation while it is open (adjusted during render).
+  const [drawerLocation, setDrawerLocation] = useState(location);
+  if (location !== drawerLocation) {
+    setDrawerLocation(location);
     setDrawerOpen(false);
-  }, [location]);
+  }
 
   // Behavior mirrors ui/Modal: Escape closes, body scroll locks while open, focus
   // moves into the panel on open and returns to the opener (hamburger) on close.

@@ -2,7 +2,7 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {BrowserRouter, Navigate, Route, Routes} from 'react-router-dom';
 import {lazy, useEffect} from 'react';
 import {useAuthStore} from '../store/authStore';
-import {usePlatformAuthStore} from '../store/platformAuthStore';
+import {bootstrapSessions} from './bootstrapSessions';
 import {AppShell} from '../components/AppShell';
 import {RequireAuth} from '../components/RequireAuth';
 import {RequirePermission} from '../components/RequirePermission';
@@ -89,17 +89,13 @@ const queryClient = new QueryClient({
 export default function App() {
   // Primitive/action selectors only — subscribing to the whole store would re-render
   // the provider tree on every authStore write.
-  const fetchMe = useAuthStore((s) => s.fetchMe);
   const isLoading = useAuthStore((s) => s.isLoading);
-  const fetchPlatformMe = usePlatformAuthStore((s) => s.fetchMe);
   const {t} = useT();
 
-  // Try to fetch both sessions on mount — the tenant bootstrap spinner gates only
-  // the tenant tree; the platform store gates itself (RequirePlatformAuth).
+  // Only the current surface's session (tenant vs /platform) is probed on mount.
   useEffect(() => {
-    fetchMe();
-    fetchPlatformMe();
-  }, [fetchMe, fetchPlatformMe]);
+    bootstrapSessions(window.location.pathname);
+  }, []);
 
   // K-50 F6 switch handoff: the platform console opens the tenant URL with a
   // one-time ?switchCode= — consumed (and stripped from the address) on mount.

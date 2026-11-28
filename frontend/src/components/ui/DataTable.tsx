@@ -22,6 +22,7 @@ import {
 } from '../../lib/tablePreferences';
 import type { FilterCriteria, SavedViewPrefs, SortState } from '../../types';
 import { useVirtualList } from '../../lib/useVirtualList';
+import { useMediaQuery } from '../../lib/useMediaQuery';
 import { Badge } from './Badge';
 import { Button } from './Button';
 import { ColumnFilterButton, type ColumnFilterSpec } from './ColumnFilterButton';
@@ -32,6 +33,9 @@ import { TablePagination } from './TablePagination';
 import { MICRO_LABEL } from './styles';
 
 export type { TableViewMode };
+
+/** Tailwind `md` breakpoint (768px) — below it tables render as cards. */
+const NARROW_QUERY = '(max-width: 767px)';
 
 export interface Column<T> {
   /**
@@ -213,9 +217,19 @@ export function DataTable<T>({
   });
 
   // Clamp uncontrolled mode: a stale persisted mode not in viewModes falls back to viewModes[0].
-  const activeViewMode =
+  const resolvedViewMode =
     controlledViewMode ??
     (viewModes && !viewModes.includes(internalViewMode) ? viewModes[0] ?? 'table' : internalViewMode);
+  // Below md a table only scrolls sideways — uncontrolled tables collapse into the auto-card
+  // layout (unless the page restricted viewModes without 'card').
+  const isNarrow = useMediaQuery(NARROW_QUERY);
+  const activeViewMode: TableViewMode =
+    controlledViewMode === undefined &&
+    isNarrow &&
+    resolvedViewMode === 'table' &&
+    (!viewModes || viewModes.includes('card'))
+      ? 'card'
+      : resolvedViewMode;
 
   // Saved-view prefs application (K-56 F3): re-applied on every nonce change; the
   // effectiveHiddenColumns memo still enforces hideable:false + one-visible rules.
@@ -434,6 +448,7 @@ export function DataTable<T>({
 
   const columnFilterEnabled = (col: Column<T>): boolean =>
     !!col.filter && filters !== undefined && !!onFiltersChange;
+  const cardControlColumns = visibleColumns.filter((col) => sortable(col) || columnFilterEnabled(col));
 
   const activeFilterFor = (col: Column<T>): FilterCriteria | undefined =>
     filters?.find((f) => f.field === col.filter?.field);
@@ -899,11 +914,35 @@ export function DataTable<T>({
           ) : data.length === 0 ? (
             <EmptyState message={emptyMessage ?? t('table.noRecords')} icon={emptyIcon} />
           ) : (
+            <>
+            {/* No <thead> in card mode — the header controls (sort + column filter) move here. */}
+            {cardControlColumns.length > 0 && (
+              <div className={cn(MICRO_LABEL, 'mb-3 flex flex-wrap items-center gap-x-4 gap-y-2')}>
+                {cardControlColumns.map((col) => (
+                  <span key={col.key}>{headerContent(col)}</span>
+                ))}
+              </div>
+            )}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {data.map((row) => (
                 <div
                   key={rowKey(row)}
-                  className="rounded-lg border border-glass bg-surface p-4 shadow-sm hover:border-accent/30 transition-all flex flex-col justify-between"
+                  onClick={onRowClick ? () => onRowClick(row) : undefined}
+                  onKeyDown={
+                    onRowClick
+                      ? (e) => {
+                          if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                            e.preventDefault();
+                            onRowClick(row);
+                          }
+                        }
+                      : undefined
+                  }
+                  tabIndex={onRowClick ? 0 : undefined}
+                  className={cn(
+                    'rounded-lg border border-glass bg-surface p-4 shadow-sm hover:border-accent/30 transition-all flex flex-col justify-between',
+                    onRowClick && 'cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60',
+                  )}
                 >
                   {cardRender ? (
                     cardRender(row)
@@ -935,6 +974,7 @@ export function DataTable<T>({
                 </div>
               ))}
             </div>
+            </>
           )}
         </div>
       ) : activeViewMode === 'list' ? (

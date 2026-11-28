@@ -73,6 +73,7 @@ Standart haline gelmiş kararlar. Yeni gereksinim bunlardan biriyle çelişirse 
 - **Bağlam:** Kurumsal platform için farklı amaçlara hizmet eden ayrı log katmanları gerekli.
 - **Karar:** (1) `t_audit_logs` (admin aksiyon; `@AuditLog` AOP ile yazılır; append-only trigger + yetki değişim delta JSON) (2) `t_login_history` (her login denemesi, success + failure; append-only) (3) `t_request_logs` (request metadata + high-risk yollarda maskeli body) + MDC traceId (`X-Request-Id`). Read side: `/audit-logs`, `/login-history`, `/request-logs` (`iam:audit:read`). Yazılar `REQUIRES_NEW` + best-effort.
 - **Durum:** UYGULANDI (core 2026-07-27; request-logs katmanı K-27 ile 2026-08-23).
+- **K-19 amend (2026-11-28):** `t_request_logs` yalnız `/api/**` isteklerini yazar — gömülü SPA (K-57) her asset/chunk indirmesi için bir INSERT üretiyordu (log gürültüsü + istek başına yazma). Body context yine her istekte temizlenir. Kilit: `RequestLogFilterChainTest.skipsWriteForSpaRequestsOnTenantHost`.
 
 ### K-20
 **Admin/User/Log UI önceliği**
@@ -300,6 +301,7 @@ Standart haline gelmiş kararlar. Yeni gereksinim bunlardan biriyle çelişirse 
 - **Araştırma:** "Signs of AI Design" rehberi, Show-HN slop taramaları (adriankrebs.ch), TailThemes eleştiri geçişi ("yasak listesi stil rehberinden iyidir", "kontrat dosyası koddur"), Tailwind v4 tema namespace'leri.
 - **Durum:** UYGULANDI (2026-08-28). Plan: `docs/plans/k54-ui-design-language.md`.
 - **Etki:** Tüm `ui/` primitive'leri ve feature yüzeyleri yeni kadde/rampa değerlerine taşındı; mevcut test süiti yeşil kalmalı, class assertion'ları güncellenebilir. Bg tonu ThemeDemoPage preset'leriyle canlı ayarlanabilir.
+- **K-54 amend 2 (2026-11-28, kullanıcı onayı — "minimal, yapay-zeka şablonu gibi sabit öğeler yok"):** (1) **Fontlar self-hosted** (`src/assets/fonts/`, OFL; latin + latin-ext) — Google Fonts jar CSP'sine (`font-src 'self'`) takılıyordu, prod'da Outfit/Inter hiç yüklenmiyordu. `--font-sans` kontrata hizalandı (gövde Inter; Outfit-önce token K-54 öncesinden kalmaydı). (2) **Dark theme:** aynı token'lar koyu değerlerle; bileşenler temaya dallanmaz. Varsayılan `system` (`prefers-color-scheme`, CSS-only → yükleme flaşı yok), `data-theme` light/dark zorlar (`sf_theme`, sidebar `ThemeToggle`). Accent koyu `#db2f6f` (beyaz-üstü 4.5:1 AA; surface-üstü metin 3.9:1 — UI/büyük metin). Accent zemin üstü metin her temada `text-white` (önceki `text-surface` koyu temada kararıyordu). (3) **Mobil:** `md` altı kontrolsüz DataTable otomatik kart görünümü + kart modunda sort/filtre şeridi. (4) **Dashboard/stat banner eklenmedi** — ana sayfa Projeler kalır (yasak listesi ile tutarlı). (5) AuthCard glassmorphism kaldırıldı (yasak listesi ihlaliydi).
 
 ### K-55
 **Birleşik SearchQuery + URL state (`sq` base64url blob) — liste ekranları**
@@ -382,7 +384,7 @@ Standart haline gelmiş kararlar. Yeni gereksinim bunlardan biriyle çelişirse 
 
 ### RISK-20
 **Cross-tenant isolation testi yok (P0)**
-- **Durum:** ÇÖZÜLDÜ. Gated Testcontainers IT'ler (gerçek PG + Redis): `CrossTenantIsolationTest`, `ModuleActivationIT`, `CustomAppIT`, `RedisRefreshTokenIT` — varsayılan build Docker'sız, CI'da integration job'unda açık.
+- **Durum:** ÇÖZÜLDÜ. Gated Testcontainers IT'ler (gerçek PG + Redis): `CrossTenantIsolationTest` + tüm `*IT` sınıfları (pattern seçimi) — varsayılan build Docker'sız, CI'da integration job'unda açık.
 
 ### RISK-21
 **`tokenInvalidBefore` kontrol edilmiyor (P1)**

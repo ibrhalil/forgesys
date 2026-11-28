@@ -55,12 +55,13 @@ Homegrown zero-dependency (`src/lib/i18n/`): `useT()` reactive, imperative `t()`
 
 ## UI design contracts (K-54)
 
-Deliberately characteristic (engineering precision + raspberry brand), NOT the default "AI" look. Shared class recipes live in **`components/ui/styles.ts`** (single source) — consume, never re-inline. Light corporate theme tokens in `src/index.css` `@theme` (`--color-accent: #c2185b`, `--color-bg: #f0f9ff`, Outfit display + Inter body); ZERO hardcoded hex in components.
+Deliberately characteristic (engineering precision + raspberry brand), NOT the default "AI" look. Shared class recipes live in **`components/ui/styles.ts`** (single source) — consume, never re-inline. Light corporate theme tokens in `src/index.css` `@theme` (`--color-accent: #c2185b`, `--color-bg: #f0f9ff`, Outfit display + Inter body — **self-hosted** woff2 in `src/assets/fonts/`; never re-add Google Fonts: the jar CSP is `font-src 'self'`); ZERO hardcoded hex in components.
 
 - **Typography:** display headings Outfit (`font-display`), body Inter, machine meta mono (`META_MONO` — UUIDs/timestamps/counters; semantic, never decoration). Micro-labels (`MICRO_LABEL`) only on `Field` labels + table `th` — headings sentence case.
 - **Radius:** sm controls `rounded` · md controls `rounded-md` · cards/tables `rounded-lg` · modal `rounded-xl`. Never `rounded-2xl`.
 - **Shadows — hairline first:** cards `border-glass` + `shadow-sm`; popovers `shadow-lg shadow-black/10`; modal `shadow-2xl`. Never hairline + diffuse combined.
-- **Primary button SOLID raspberry** (`bg-accent`, hover `bg-accent-deep`).
+- **Primary button SOLID raspberry** (`bg-accent`, hover `bg-accent-deep`); text on accent fills is `text-white` (never `text-surface` — it darkens in the dark theme).
+- **Dark theme = token values only** (`index.css`: `prefers-color-scheme` block + `[data-theme=dark]`, keep both identical); components NEVER branch on theme. Preference `themeStore` (`system` default).
 - **No gradients ANYWHERE** (user directive 2026-08-28) — sole exemption: the two shell sidebar logo tiles + sidebar edge rails.
 - **Empty states:** bare muted icon (`text-muted/50`) — no tile, no tint.
 
@@ -77,7 +78,7 @@ Interaction ramp (never invent per-component states):
 
 **Banned (slop tells):** `rounded-2xl` · decorative colored border strips · gradients of ANY kind (above exemption only) / gradient buttons/text/glassmorphism · ghost cards · uppercase spray · emoji icons · mono as decoration · identical icon-topped 3-card rows · invented stat banners · per-component hover/focus states.
 
-**Inputs/popovers:** `INPUT_BASE`(_SM) recipes; fill `bg-main/5` (toolbar search `bg-surface` = documented exception); error `border-danger/60`. Popovers `border-glass bg-surface shadow-lg shadow-black/10` + z-60 portal in overflow containers. Checkboxes `accent-accent`.
+**Inputs/popovers:** `INPUT_BASE`(_SM) recipes — `INPUT_BASE` carries NO border color (`cn` does not merge): the consumer adds `border-glass` or `border-danger/60`, else the border renders `currentColor`; fill `bg-main/5` (toolbar search `bg-surface` = documented exception); error `border-danger/60`. Popovers `border-glass bg-surface shadow-lg shadow-black/10` + z-60 portal in overflow containers. Checkboxes `accent-accent`.
 
 ## E2E (K-57)
 
@@ -99,4 +100,4 @@ Interaction ramp (never invent per-component states):
 - **Kanban DnD:** DndContext per board (PointerSensor distance:5 + TouchSensor delay:200) + DragOverlay; moves optimistic (setQueryData + rollback onError); select-mover stays as keyboard/touch alternative.
 - **Tests (K-39):** a new feature does not merge without tests — at minimum a hook/logic test + a render test for new UI primitives (`src/test/`, config `vitest.config.ts`).
 
-DataTable capabilities (view modes, bulk ops, virtualization, FilterChips, SavedViewsMenu — K-55/K-56) are shipped and documented in [DECISIONS.md](../docs/DECISIONS.md#k-55); new render modes follow the existing prop pattern.
+DataTable below `md` (768px) renders uncontrolled tables as auto-cards with a sort/filter control strip (a page opts out by passing `viewModes` without `'card'`). DataTable capabilities (view modes, bulk ops, virtualization, FilterChips, SavedViewsMenu — K-55/K-56) are shipped and documented in [DECISIONS.md](../docs/DECISIONS.md#k-55); new render modes follow the existing prop pattern.

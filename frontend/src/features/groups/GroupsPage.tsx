@@ -96,7 +96,7 @@ export function GroupsPage() {
         g.roles.length ? (
           <span>
             <span className="font-semibold text-accent">{g.roles.length}</span>{' '}
-            <span className="lowercase text-muted">{t('common.roles')}</span>
+            <span className="text-muted">{t(g.roles.length === 1 ? 'common.unit.role.one' : 'common.unit.role.other')}</span>
           </span>
         ) : (
           <span className="text-muted">—</span>

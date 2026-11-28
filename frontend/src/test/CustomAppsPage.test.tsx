@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CustomAppsPage } from '../features/custom-apps/CustomAppsPage';
 import { useAuthStore } from '../store/authStore';
 import { useLocaleStore } from '../store/localeStore';
+import { encodeSearchQuery } from '../lib/searchQuery';
 
 /** GET /api/v1/custom-apps PageResponse payload. */
 const APPS_PAYLOAD = {
@@ -99,5 +100,34 @@ describe('CustomAppsPage', () => {
 
     expect(await screen.findByText('2 / 0 apps')).toBeInTheDocument();
     expect(document.querySelector('.w-28')).not.toBeInTheDocument();
+  });
+
+  it('skips the usage probe when the list is unfiltered (the list total IS the usage)', async () => {
+    renderPage();
+
+    expect(await screen.findByText('2 / 3 apps')).toBeInTheDocument();
+    const urls = vi.mocked(fetch).mock.calls.map(([input]) => String(input));
+    expect(urls.filter((u) => /size=1(&|$)/.test(u))).toHaveLength(0);
+  });
+
+  it('probes the unfiltered total while a search is active', async () => {
+    const filteredPayload = { ...APPS_PAYLOAD, data: [APPS_PAYLOAD.data[0]], meta: { ...APPS_PAYLOAD.meta, totalElements: 1 } };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        const body = url.includes('/plan-limits') ? PLAN_LIMITS : /size=1(&|$)/.test(url) ? USAGE_PAYLOAD : filteredPayload;
+        return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }),
+    );
+    // useListPageState hydrates from window.location (syncUrl), not the router.
+    window.history.replaceState({}, '', `/?sq=${encodeSearchQuery({ v: 1, q: 'Order' })}`);
+    try {
+      renderPage();
+      // Usage reflects the probe (2), not the filtered list total (1).
+      expect(await screen.findByText('2 / 3 apps')).toBeInTheDocument();
+    } finally {
+      window.history.replaceState({}, '', '/');
+    }
   });
 });

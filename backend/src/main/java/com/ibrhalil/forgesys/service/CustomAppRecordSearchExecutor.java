@@ -22,7 +22,7 @@ import java.util.UUID;
  * from enum-derived fragments + explicitly numbered {@code ?N} parameters, so user
  * input never becomes SQL text (no expression language, no injection surface).
  * PG-only ({@code @>}, {@code #>>}, {@code ILIKE}, {@code ::numeric}; GIN
- * {@code jsonb_path_ops}) — verified by the gated {@code AppBuilderIT}. Empty cells
+ * {@code jsonb_path_ops}) — verified by the gated {@code CustomAppIT}. Empty cells
  * match only IS_EMPTY/IS_NOT_EMPTY.
  * Rationale: docs/CODE_NOTES.md (backend/service → CustomAppRecordSearchExecutor).
  */
