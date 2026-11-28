@@ -346,6 +346,13 @@ Standart haline gelmiş kararlar. Yeni gereksinim bunlardan biriyle çelişirse 
 - **Kullanıcı kararı:** diğer instance'larda askıya alma gecikmesi en fazla 30 sn kabul (prod şu an tek container — aynı instance'ta anında).
 - **Durum:** UYGULANDI (2026-11-28). Ölçüm: 10 istek → 1 sorgu. Test profili `0s` (testler status'u repository üzerinden değiştirir, servis evict'ini atlar); önbellek `TenantResolutionCacheTest` (TTL, negatif-yok, anahtar izolasyonu, commit-sonrası evict) + `PlatformCompanyServiceTest` (evict çağrısı) ile kilitli. Çoklu instance'a geçilirse: Redis pub/sub invalidation değerlendirilir (o zamana kadar TTL sınırı yeterli).
 
+### K-60
+**`frontend/package-lock.json` commit'lenir; her yerde `npm ci`**
+- **Bağlam:** Eski politika lock dosyası tutmuyordu (`.npmrc: package-lock=false`, gerekçe: native optional paketler kurulumu yapan işletim sistemine göre seçilsin — npm/cli#4828 sınıfı "Mac'te üretilen lock Linux binding'ini içermiyor" sorunu). `save-exact` yalnız ~25 doğrudan bağımlılığı sabitliyordu; ~290 dolaylı bağımlılık her kurulumda yüzüyordu. Kanıt (2026-11-28): yerelde `undici` 8.10, temiz kurulumda 8.14 — CI/Docker/yerel farklı ağaçla build alıyordu (tekrarlanamaz build + tedarik zinciri saldırılarına açık pencere).
+- **Karar:** Lock commit'lenir (`lockfileVersion 3`); yerel, CI (frontend + e2e), Maven (`frontend-maven-plugin` → `ci`) ve Docker `npm ci` kullanır. CI'da manuel `~/.npm` cache'i yerine `setup-node` `cache: npm` (lock'a bağlı). Kökteki `.npmrc` `package-lock=false` kalır (kökte `package.json` yok — başıboş lock'u önler); `.gitignore` yalnız kök lock'u ve yarn/pnpm'i yok sayar. Bağımlılık ekleme/güncelleme = `npm install <paket>@<sürüm>` + `package.json` VE lock commit'i.
+- **Doğrulama (gerekçenin artık geçerli olmadığının kanıtı):** npm 11.17 ile macOS'ta üretilen lock tüm platform binding'lerini içeriyor (rolldown/lightningcss/oxlint/tailwind-oxide; glibc + musl). Aynı lock ile `linux/amd64` glibc (CI eşdeğeri) ve Alpine/musl (Docker build eşdeğeri) container'larda `npm ci` + build + lint (0 hata) + 406 test yeşil; her biri doğru binding'i kurdu (`x64-gnu` / `x64-musl`).
+- **Durum:** UYGULANDI (2026-11-28). Açık takip: otomatik güncelleme (Renovate/Dependabot) ayrı karar.
+
 ---
 
 ## Risk Kayıtları (RISK-XX)

@@ -6,7 +6,7 @@ React 19 + TypeScript + Vite SPA. The Maven build (root pom) embeds it in the ba
 
 ```bash
 cd frontend
-npm install --include=optional   # NO package-lock (see npm conventions)
+npm ci           # exact tree from the committed package-lock.json (K-60)
 npm run dev       # :3000 (/api + /actuator -> localhost:8080 proxy)
 npm run lint      # oxlint
 npm test          # vitest run (jsdom + RTL)
@@ -16,7 +16,7 @@ npm run build     # tsc -b && vite build -> dist/
 ## Stack & npm conventions
 
 - React 19, TanStack Query 5, zustand 5, react-router-dom 7, react-select 5, Tailwind CSS v4 (`@theme` in `src/index.css`, no tailwind.config), oxlint, Vitest + RTL. **Exact versions: `package.json` is the source** (`.npmrc: save-exact`).
-- **`package-lock.json` is NOT used/committed** (`.npmrc: package-lock=false`); Maven/Docker use `npm install --include=optional --no-package-lock`. Engines: node 24.x, npm 11.x.
+- **`package-lock.json` IS committed** (K-60): local/CI/Maven/Docker all run `npm ci`. Adding/upgrading a dep = `npm install <pkg>@<exact>` and commit BOTH `package.json` + lock. The lock carries every platform's native optional bindings (glibc + musl) — never hand-edit it. Engines: node 24.x, npm 11.x.
 - Lint: oxlint (`.oxlintrc.json` — `react/rules-of-hooks`=error). react-icons Lucide (`react-icons/lu` subpath) ONLY — never inline SVGs.
 
 ## Structure conventions (folder-by-feature)

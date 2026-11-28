@@ -23,7 +23,7 @@ Modules: `common` (TenantContext, shared exceptions; NO Spring/JPA) <- `persiste
 
 ## Setup
 
-All commands live in `README.md`. Minimum: `mvn clean install` (tests on H2, no Docker) · `docker compose up -d` (db + redis) · backend: run `ForgeSysApplication` from the IDE (dev profile) · frontend: `cd frontend && npm install --include=optional && npm run dev`. `.env` is prod-only, never committed.
+All commands live in `README.md`. Minimum: `mvn clean install` (tests on H2, no Docker) · `docker compose up -d` (db + redis) · backend: run `ForgeSysApplication` from the IDE (dev profile) · frontend: `cd frontend && npm ci && npm run dev`. `.env` is prod-only, never committed.
 
 ## Operational infrastructure (`infra/`)
 

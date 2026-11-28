@@ -53,13 +53,13 @@
                         <phase>generate-resources</phase>
                     </execution>
                     <execution>
-                        <id>npm install</id>
+                        <id>npm ci</id>
                         <goals>
                             <goal>npm</goal>
                         </goals>
                         <phase>generate-resources</phase>
                         <configuration>
-                            <arguments>install --include=optional --no-package-lock</arguments>
+                            <arguments>ci</arguments>
                         </configuration>
                     </execution>
                     <execution>
