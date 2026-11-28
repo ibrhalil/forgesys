@@ -319,20 +319,14 @@
   all_permissions resolved dynamically by CustomUserDetailsService.
 
 ### PlanSyncRunner (config/)
-- K-16 / Epic 3.0.A; disabled in test (tests build plan fixtures manually). Order 0
-  because SystemAdminBootstrapRunner (tenant provisioning writes a subscription) and
-  ModuleSyncRunner (subscription backfill) depend on the plan rows existing.
+- K-16; disabled in test (tests build plan fixtures manually). Order 0 because
+  ModuleSyncRunner (subscription backfill) depends on the plan rows existing.
 
 ### ModuleSyncRunner (config/)
 - FREE backfill preserves the pre-3.0.A behavior where every tenant had every module;
   default keys ensured ACTIVE idempotently (pm backfills every existing tenant); re-sync
   propagates newly shipped module migrations/permissions to existing tenants. Disabled in
   test (ModuleActivationService falls back to built-in default keys there).
-
-### SystemAdminBootstrapRunner / SystemAdminBootstrapProperties (config/) — K-50 ile KALDIRILDI
-- K-24: gave the platform a stable privileged identity without manual signup; used for platform operations and as a service account for M2M/job outbound calls. The RBAC seed and the explicit Admin grant happened inside `createAdminUser` during provisioning — the runner intentionally only performed tenant + admin provisioning. Disabled in test.
-- `provisionSystemTenant` = createPendingCompany + verifyAndProvision back-to-back (K-21 two-phase flow) with verification mail suppressed.
-- **K-50 ile kaldırıldı** (2026-08-26): `SystemAdminBootstrapRunner` + `SystemAdminBootstrapProperties` + `provisionSystemTenant` silindi; mevcut `system` tenant DB satırı dokunulmadan bırakıldı. Yerine platform kimlikleri (`public` şeması) + `PlatformAdminBootstrapRunner` (K-50).
 
 ### SchedulingConfig (config/)
 - First @Scheduled consumer: TokenPurgeJob (RISK-30 stale verification-token purge).

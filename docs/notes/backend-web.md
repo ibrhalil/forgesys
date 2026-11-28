@@ -113,7 +113,7 @@
 - Flatness rule: registrations may JOIN only to-one (LEFT) and keep subquery
   fields scalar — a to-many join would multiply rows and silently break both
   paging and the count query. Collection data goes through scalar subqueries /
-  EXISTS (mirrors the former `UserDirectoryView` read model).
+  EXISTS.
 - SortGuard runs at the controller layer; a non-registered/non-sortable
   property here throws IllegalArgumentException as the last line of defense.
 
@@ -126,8 +126,9 @@
   `^[A-Za-z0-9._-]{1,128}$` (bounded/safe charset prevents MDC/log forging);
   otherwise a fresh UUID.
 - Client IP: `X-Forwarded-For` first hop → `X-Real-IP` → `getRemoteAddr()`.
-  Forwarded headers trusted because prod runs behind a trusted reverse proxy
-  (K-33 topology).
+  Safe only because the app is never published directly: Traefik is the sole ingress and
+  replaces client-supplied `X-Forwarded-*`; Tomcat RemoteIpValve (`forwarded.strategy=
+  web-server`) trusts internal proxy ranges only (K-62).
 - User-Agent truncated to 500 chars (matches `t_login_history.user_agent` /
   adjacent audit column limits).
 - RequestContext + MDC cleared in `finally` — no ThreadLocal leak across
