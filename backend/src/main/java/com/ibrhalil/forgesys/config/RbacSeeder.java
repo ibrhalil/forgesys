@@ -8,6 +8,7 @@ import com.ibrhalil.forgesys.persistence.repository.CompanyRepository;
 import com.ibrhalil.forgesys.persistence.repository.PermissionRepository;
 import com.ibrhalil.forgesys.persistence.repository.RoleRepository;
 import com.ibrhalil.forgesys.persistence.repository.UserRepository;
+import com.ibrhalil.forgesys.tenant.TenantStartupStatus;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -20,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.List;
 
 /**
  * Idempotent RBAC seed per tenant: the built-in IAM permission catalog (module
@@ -44,10 +46,12 @@ public class RbacSeeder implements ApplicationRunner {
     private final UserRepository userRepository;
     private final CompanyRepository companyRepository;
     private final ObjectProvider<RbacSeeder> self;
+    private final TenantStartupStatus startupStatus;
 
     @Override
     public void run(ApplicationArguments args) {
-        for (CompanyRepository.TenantSchemaView tenant : companyRepository.findAllTenantSchemas()) {
+        List<CompanyRepository.TenantSchemaView> tenants = companyRepository.findAllTenantSchemas();
+        for (CompanyRepository.TenantSchemaView tenant : tenants) {
             String schemaName = tenant.getSchemaName();
             if (schemaName == null || schemaName.isBlank()) {
                 log.warn("Skipping RBAC seed for tenant with blank schema name: id={}", tenant.getId());
@@ -58,10 +62,12 @@ public class RbacSeeder implements ApplicationRunner {
                 self.getObject().seedForCurrentTenant();
             } catch (Exception e) {
                 log.error("Failed to seed RBAC for tenant schema: {}", schemaName, e);
+                startupStatus.recordFailure(TenantStartupStatus.Step.RBAC_SEED, schemaName);
             } finally {
                 TenantContext.clear();
             }
         }
+        startupStatus.logSummary(TenantStartupStatus.Step.RBAC_SEED, tenants.size());
     }
 
     /** Ensures catalog + Admin role in the CURRENT tenant context; caller sets/clears {@link TenantContext}. */

@@ -11,6 +11,7 @@ import com.ibrhalil.forgesys.persistence.repository.PlanRepository;
 import com.ibrhalil.forgesys.persistence.repository.SubscriptionRepository;
 import com.ibrhalil.forgesys.persistence.repository.TenantModuleRepository;
 import com.ibrhalil.forgesys.service.ModuleActivationService;
+import com.ibrhalil.forgesys.tenant.TenantStartupStatus;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -23,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import java.util.List;
 
 /**
  * Startup module sync (K-16), per company with try/catch isolation: FREE-subscription
@@ -43,16 +45,21 @@ public class ModuleSyncRunner implements ApplicationRunner {
     private final TenantModuleRepository tenantModuleRepository;
     private final ModuleActivationService moduleActivationService;
     private final ObjectProvider<ModuleSyncRunner> self;
+    private final TenantStartupStatus startupStatus;
 
     @Override
     public void run(ApplicationArguments args) {
-        for (CompanyRepository.TenantSchemaView tenant : companyRepository.findAllTenantSchemas()) {
+        List<CompanyRepository.TenantSchemaView> tenants = companyRepository.findAllTenantSchemas();
+        for (CompanyRepository.TenantSchemaView tenant : tenants) {
             try {
                 self.getObject().syncCompany(tenant.getId());
             } catch (Exception e) {
                 log.error("Module sync failed for company: {}", tenant.getId(), e);
+                startupStatus.recordFailure(TenantStartupStatus.Step.MODULE_SYNC,
+                        tenant.getSchemaName() != null ? tenant.getSchemaName() : String.valueOf(tenant.getId()));
             }
         }
+        startupStatus.logSummary(TenantStartupStatus.Step.MODULE_SYNC, tenants.size());
     }
 
     @Transactional

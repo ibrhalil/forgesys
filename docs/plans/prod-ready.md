@@ -47,7 +47,8 @@ one at a time.
 
 ### Phase D — Deferred items, one at a time (each its own step + user OK)
 - [x] Architecture records (2026-11-29): RISK-37 (startup tenant passes — measured 104 tenants → 4.9 s startup, ≈10 ms/schema idle; triggers for a one-shot `migrate` service; follow-up drift metric → ROADMAP), K-36 amend + frozen #15 (committed migrations immutable from the first prod deploy), RISK-38 (session-level `search_path` → only session-mode poolers). persistence/AGENTS carries both rules
-- [ ] Request-log index review (needs a tenant migration — ask first, RISK-16)
+- [x] Request-log indexes (user chose option A, 2026-11-29): tenant `V7__drop_unused_request_log_indexes` drops `path` (filter is lower()+CONTAINS → B-tree unusable) and `status` (low cardinality); entity `@Index` list aligned; persistence/AGENTS next tenant = V8. Verify: dev DB 106 tenant schemas → all at V7, 0 dropped indexes left, 318 kept; gated ITs 20/20 (fresh tenants v7); backend 821 ✓. Side finding → RISK-37 (traffic served while startup migrations run)
+- [x] RISK-37 follow-up (user chose, 2026-11-29): `tenant/TenantStartupStatus` + per-step gauge `forgesys.tenants.startup.failed` + one-line summaries in all 3 runners; readiness gate (prod readiness group `readinessState,db,redis`; compose + Dockerfile healthcheck + Traefik health check on `/actuator/health/readiness`). Verify: `StartupReadinessTest`, runner tests assert recorded failures, `TenantStartupFailureMetricTest`, backend 823 ✓; prod stack: gateway 502→503→200 during app start, metric exported, HTTPS e2e 5/5
 - [ ] TypeScript 7 / Java 25 — re-ask
 - [ ] Conditional: large-file splits, remaining 7 lint warnings
 
@@ -69,3 +70,5 @@ one at a time.
 - 2026-11-29 — Phase B DONE (P9 verified on the HTTPS prod stack, 5/5). K-62 → UYGULANDI. Next: Phase C (docs).
 - 2026-11-29 — Phase C DONE: docs cleaned; link/anchor check over all tracked .md = 0 broken. Next: Phase D (deferred items, one at a time with user OK). Note: ROADMAP links this plan — repoint when the plan is deleted.
 - 2026-11-29 — Phase D item 1 (architecture records) done; docs only.
+- 2026-11-29 — Phase D item 2 (request-log indexes, V7) done. Measurement exposed RISK-37 nuance: runners run after Tomcat starts accepting traffic. Next: RISK-37 follow-up (user chose: tenant schema drift indicator).
+- 2026-11-29 — Phase D item 3 (RISK-37 visibility + readiness traffic gate) done. Remaining Phase D: TS 7 / Java 25 (re-ask), conditional items.

@@ -45,7 +45,7 @@ src/main/resources/db/migration/
 └ module/   # per-module tenant migrations, ownMigrations=true (apps/, notes/)
 ```
 
-- **Current trees:** public `V1__baseline` (`t_companies` + tokens, RISK-30 digest baked in), `V2__plans_subscriptions_modules`, `V3__platform_identity`; tenant `V1__baseline` (IAM + RBAC + audit triggers + projects/tasks), `V2__request_logs`, `V3__project_container`, `V4__user_auth_tokens`, `V5__purge_retired_platform_permissions`, `V6__saved_views`. **The next public migration is `V4`, tenant `V7`.** (File contents = the SQL itself; read them there.)
+- **Current trees:** public `V1__baseline` (`t_companies` + tokens, RISK-30 digest baked in), `V2__plans_subscriptions_modules`, `V3__platform_identity`; tenant `V1__baseline` (IAM + RBAC + audit triggers + projects/tasks), `V2__request_logs`, `V3__project_container`, `V4__user_auth_tokens`, `V5__purge_retired_platform_permissions`, `V6__saved_views`, `V7__drop_unused_request_log_indexes`. **The next public migration is `V4`, tenant `V8`.** (File contents = the SQL itself; read them there.)
 - A new tenant migration that affects existing tenants REQUIRES `TenantMigrationRunner` ([RISK-16](../docs/DECISIONS.md#risk-16) — backend, `@Profile("!test")`, iterates `t_companies` at startup, per-tenant try/catch).
 - **Committed migrations are immutable once prod exists** (K-36 amend): never edit, merge, renumber or delete a `V*` file — only add `V(n+1)`. A checksum change stops prod startup (public) or silently strands tenants (RISK-37).
 - `baselineOnMigrate` intentionally NOT used — fresh DBs only since the K-36 squash (a baseline would silently skip V1 on a non-empty schema).

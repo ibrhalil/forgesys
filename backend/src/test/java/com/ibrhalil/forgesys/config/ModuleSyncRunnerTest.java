@@ -23,6 +23,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import com.ibrhalil.forgesys.tenant.TenantStartupStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -44,6 +45,7 @@ class ModuleSyncRunnerTest {
     @Mock private TenantModuleRepository tenantModuleRepository;
     @Mock private ModuleActivationService moduleActivationService;
     @Mock private ObjectProvider<ModuleSyncRunner> self;
+    private final TenantStartupStatus startupStatus = new TenantStartupStatus();
 
     private ModuleSyncRunner runner;
     private Company company;
@@ -52,7 +54,7 @@ class ModuleSyncRunnerTest {
     @BeforeEach
     void setUp() {
         runner = new ModuleSyncRunner(companyRepository, planRepository, subscriptionRepository,
-                tenantModuleRepository, moduleActivationService, self);
+                tenantModuleRepository, moduleActivationService, self, startupStatus);
         company = new Company();
         company.setId(UUID.randomUUID());
         company.setName("Acme");
@@ -138,6 +140,8 @@ class ModuleSyncRunnerTest {
 
         // The second company was still synced after the first one blew up.
         verify(moduleActivationService).activateDefaultModules(company);
+        assertThat(startupStatus.failedTenants(TenantStartupStatus.Step.MODULE_SYNC))
+                .containsExactly("tenant_" + failing.getId());
     }
 
     private CompanyRepository.TenantSchemaView view(UUID id) {

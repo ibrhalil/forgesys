@@ -220,8 +220,10 @@ services:
       - ALL
     networks:
       - forgesys-net
+    # Readiness, not plain health (RISK-37): stays DOWN until the per-tenant startup passes
+    # (migrations, module sync, RBAC seed) have finished.
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:8081/actuator/health"]
+      test: ["CMD", "wget", "-qO-", "http://localhost:8081/actuator/health/readiness"]
       interval: 30s
       timeout: 3s
       start_period: 60s

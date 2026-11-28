@@ -21,7 +21,7 @@ flowchart LR
     SI -. DB şifresi .-> PG
 ```
 
-- **Prod ([K-62](DECISIONS.md#k-62)):** yalnız Traefik `80/443` yayınlar; `BASE_DOMAIN` + `*.BASE_DOMAIN` sertifikası Let's Encrypt DNS-01 (Cloudflare). Uygulama, DB, Redis ve management portu 8081 iç ağda. Tek operatör girdisi `.env`; gizli değerler `secrets-init` ile üretilir, uygulama Spring `configtree` ile okur. Tomcat `X-Forwarded-*`'ı yalnız Traefik'ten kabul eder (istemci IP + `https`).
+- **Prod ([K-62](DECISIONS.md#k-62)):** yalnız Traefik `80/443` yayınlar; `BASE_DOMAIN` + `*.BASE_DOMAIN` sertifikası Let's Encrypt DNS-01 (Cloudflare). Uygulama, DB, Redis ve management portu 8081 iç ağda. Tek operatör girdisi `.env`; gizli değerler `secrets-init` ile üretilir, uygulama Spring `configtree` ile okur. Tomcat `X-Forwarded-*`'ı yalnız Traefik'ten kabul eder (istemci IP + `https`). Traefik yalnız readiness UP iken yönlendirir (açılıştaki tenant migration'ları bitmeden `503` — [RISK-37](DECISIONS.md#risk-37)).
 - **Dev:** Browser → Vite (`:3000`, `/api` proxy) → backend (`:8080`); `docker compose up -d` PostgreSQL + Redis + Mailpit kaldırır. Tenant'lar `<sub>.localhost:3000`.
 - **CI:** backend (H2) · integration (Testcontainers PG + Redis) · frontend · e2e (prod-benzeri jar) · compose (prod config + `secrets-init` idempotent) · develop/main push'unda GHCR imajı.
 

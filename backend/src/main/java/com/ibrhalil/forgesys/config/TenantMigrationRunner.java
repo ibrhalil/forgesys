@@ -2,6 +2,7 @@ package com.ibrhalil.forgesys.config;
 
 import com.ibrhalil.forgesys.persistence.repository.CompanyRepository;
 import com.ibrhalil.forgesys.service.TenantMigrationSupport;
+import com.ibrhalil.forgesys.tenant.TenantStartupStatus;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -21,6 +22,7 @@ public class TenantMigrationRunner implements ApplicationRunner {
 
     private final CompanyRepository companyRepository;
     private final TenantMigrationSupport tenantMigrationSupport;
+    private final TenantStartupStatus startupStatus;
 
     @Override
     public void run(ApplicationArguments args) {
@@ -40,7 +42,9 @@ public class TenantMigrationRunner implements ApplicationRunner {
                 tenantMigrationSupport.migrateSchema(schemaName);
             } catch (Exception e) {
                 log.error("Failed to migrate tenant schema: {}", schemaName, e);
+                startupStatus.recordFailure(TenantStartupStatus.Step.MIGRATION, schemaName);
             }
         }
+        startupStatus.logSummary(TenantStartupStatus.Step.MIGRATION, tenants.size());
     }
 }

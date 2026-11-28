@@ -11,7 +11,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 import java.util.UUID;
+import com.ibrhalil.forgesys.tenant.TenantStartupStatus;
+import org.mockito.Spy;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -25,6 +28,9 @@ class TenantMigrationRunnerTest {
 
     @Mock
     private TenantMigrationSupport tenantMigrationSupport;
+
+    @Spy
+    private TenantStartupStatus startupStatus = new TenantStartupStatus();
 
     @InjectMocks
     private TenantMigrationRunner runner;
@@ -66,6 +72,8 @@ class TenantMigrationRunnerTest {
 
         verify(tenantMigrationSupport).migrateSchema("tenant_a");
         verify(tenantMigrationSupport).migrateSchema("tenant_b");
+        // RISK-37: the swallowed failure is recorded (metric + summary), the success is not.
+        assertThat(startupStatus.failedTenants(TenantStartupStatus.Step.MIGRATION)).containsExactly("tenant_a");
     }
 
     private record TenantView(UUID id, String schemaName, CompanyStatus status)
