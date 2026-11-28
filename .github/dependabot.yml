@@ -1,0 +1,66 @@
+# K-60 follow-up: with a committed lock, dependency drift no longer happens on its own —
+# updates arrive as reviewable PRs against develop (CI gates them like any other PR).
+# Minor/patch are grouped into one weekly PR per ecosystem; majors come one by one.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /frontend
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      frontend-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Types must match the runtime: Node 24 line (.nvmrc / engines).
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: maven
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      backend-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Must equal the Spring Boot BOM's managed versions (annotation-processor path) —
+      # bumped together with spring-boot.version, never on their own.
+      - dependency-name: org.projectlombok:lombok
+      - dependency-name: org.hibernate.orm:hibernate-jpamodelgen
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: chore(deps)
+    ignore:
+      # Runtime lines are deliberate: Node 24 (build stage), Java 21 (Java 25 not adopted — update-optimize Phase 8).
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+      - dependency-name: eclipse-temurin
+        update-types: [version-update:semver-major]

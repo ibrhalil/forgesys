@@ -24,6 +24,7 @@ Rules:
 - `@SQLDelete` is separate on each concrete entity (table-specific SQL, `version = version + 1`).
 - **Soft-delete filter:** `@FilterDef(name="softDeleteFilter", autoEnabled=true, applyToLoadByKey=true)` on `SoftDeleteAuditEntity` — loads/queries/JOINs hide `is_deleted=true` by default. Opt-in including-deleted ONLY via `SoftDeleteFilterScope` fragments (Company + User only; detach is mandatory — an opt-in load left in the persistence context leaks past the window via the L1 cache).
 - Spring Data auditing (`@CreatedDate` etc.) -> `OffsetDateTime` + `timestamptz`.
+- **JSONB columns:** `String` field + `columnDefinition = "jsonb"` + `@JdbcTypeCode(SqlTypes.JSON)` — all three (K-61; no global `stringtype` JDBC flag).
 - View/read-model entities (exception-only since K-49 — lists use backend Criteria projections) carry the `View` suffix.
 
 ## Multi-Tenancy (Schema-per-Tenant)

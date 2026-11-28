@@ -34,7 +34,7 @@ Standart haline gelmiş kararlar. Yeni gereksinim bunlardan biriyle çelişirse 
 | 14 | Auth transport = httpOnly cookie + transparent refresh | K-34 |
 | 15 | Migration sürümleme = location başına tek `V1` baseline + `V2+` (K-36 + 2026-08-27 consolidation) | K-36 |
 | 16 | Test stratejisi = H2 default + gated gerçek PG/Redis IT | RISK-20 |
-| 17 | JSONB = düz `String` + `columnDefinition="jsonb"` (hypersistence-utils yok) | K-15 |
+| 17 | JSONB = düz `String` + `columnDefinition="jsonb"` + `@JdbcTypeCode(SqlTypes.JSON)` bağlama (hypersistence-utils yok; global `stringtype` bayrağı yok) | K-15 + K-61 |
 | 18 | DTO mapping = manuel `toResponse` (MapStruct iptal) | K-37 |
 | 19 | Şifre = Peppered BCrypt(12) | K-23 |
 | 20 | Audit = `@AuditLog` AOP + append-only DB trigger + delta kaydı | K-19/K-27 |
@@ -53,7 +53,7 @@ Standart haline gelmiş kararlar. Yeni gereksinim bunlardan biriyle çelişirse 
 - **Bağlam:** Tenant'lar sabit built-in modüller dışında kendi mini-uygulamalarını (esnek veri modeli + view'ler) yaratabilmeli.
 - **Karar:** JSONB EAV modeli — `t_custom_apps`/`t_custom_app_properties(config jsonb)`/`t_custom_app_records`/`t_custom_app_record_values(value jsonb, GIN)`/`t_custom_app_views(config jsonb)`. Property tipleri TEXT/NUMBER/SELECT/DATE/USER/RELATION (FORMULA erteli — yaratma reddedilir). View config structured JSON DSL (serbest expression dili yok → injection yüzeyi yapısal olarak kapalı). JSONB search native PG (`CustomAppRecordSearchExecutor` — PG-only, H2'de koşmaz). Plan limitleri `PlanDefinition` registry'sinde, soft-block 403.
 - **Durum:** UYGULANDI (backend 2026-08-22; UI K-42, 2026-08-23).
-- **Etki:** Value satırları soft-delete'siz (clear = satır silinir). JSONB mapping düz String + `stringtype=unspecified`. Doğrulama: `CustomAppIT` (gated gerçek PG).
+- **Etki:** Value satırları soft-delete'siz (clear = satır silinir). JSONB mapping düz String + `@JdbcTypeCode(SqlTypes.JSON)` ([K-61](#k-61); önceden `stringtype=unspecified`). Doğrulama: `CustomAppIT` (gated gerçek PG).
 - **K-45 amend:** CustomApp'ler `APPS`-tipli proje konteynerinde yaşar (`t_custom_apps.project_id`); CustomApp ağacı topolojisi (Property/Record/Value/View) ve plan limitlerinin tenant-seviyesi sözleşmesi değişmez.
 
 ### K-16
@@ -351,7 +351,15 @@ Standart haline gelmiş kararlar. Yeni gereksinim bunlardan biriyle çelişirse 
 - **Bağlam:** Eski politika lock dosyası tutmuyordu (`.npmrc: package-lock=false`, gerekçe: native optional paketler kurulumu yapan işletim sistemine göre seçilsin — npm/cli#4828 sınıfı "Mac'te üretilen lock Linux binding'ini içermiyor" sorunu). `save-exact` yalnız ~25 doğrudan bağımlılığı sabitliyordu; ~290 dolaylı bağımlılık her kurulumda yüzüyordu. Kanıt (2026-11-28): yerelde `undici` 8.10, temiz kurulumda 8.14 — CI/Docker/yerel farklı ağaçla build alıyordu (tekrarlanamaz build + tedarik zinciri saldırılarına açık pencere).
 - **Karar:** Lock commit'lenir (`lockfileVersion 3`); yerel, CI (frontend + e2e), Maven (`frontend-maven-plugin` → `ci`) ve Docker `npm ci` kullanır. CI'da manuel `~/.npm` cache'i yerine `setup-node` `cache: npm` (lock'a bağlı). Kökteki `.npmrc` `package-lock=false` kalır (kökte `package.json` yok — başıboş lock'u önler); `.gitignore` yalnız kök lock'u ve yarn/pnpm'i yok sayar. Bağımlılık ekleme/güncelleme = `npm install <paket>@<sürüm>` + `package.json` VE lock commit'i.
 - **Doğrulama (gerekçenin artık geçerli olmadığının kanıtı):** npm 11.17 ile macOS'ta üretilen lock tüm platform binding'lerini içeriyor (rolldown/lightningcss/oxlint/tailwind-oxide; glibc + musl). Aynı lock ile `linux/amd64` glibc (CI eşdeğeri) ve Alpine/musl (Docker build eşdeğeri) container'larda `npm ci` + build + lint (0 hata) + 406 test yeşil; her biri doğru binding'i kurdu (`x64-gnu` / `x64-musl`).
-- **Durum:** UYGULANDI (2026-11-28). Açık takip: otomatik güncelleme (Renovate/Dependabot) ayrı karar.
+- **Durum:** UYGULANDI (2026-11-28). Güncellemeler `.github/dependabot.yml` ile haftalık PR olarak gelir (npm/maven/actions/docker; minor+patch gruplu, major tekil; BOM'a bağlı `lombok`/`hibernate-jpamodelgen` ve Node 24/Java 21 major'ları hariç).
+
+### K-61
+**JSONB bağlama: global `stringtype=unspecified` yerine alan bazlı `@JdbcTypeCode(SqlTypes.JSON)`** (dondurulmuş #17 amend)
+- **Bağlam:** #17 JSONB'yi düz `String` alan olarak eşliyordu; Hibernate bunu `varchar` bağladığı için PG reddediyordu ve çözüm JDBC URL'inde `?stringtype=unspecified` idi. Bu bayrak 8 JSONB alanını değil **tüm** String parametrelerini tipsiz gönderiyordu (overload'lu fonksiyonlarda "could not determine data type" sürprizi), prod URL'inde unutulması audit yazımlarını kırıyordu (yaml'da "REQUIRED" uyarısı) ve 3 gated IT'de ayrıca tekrarlanıyordu.
+- **Karar:** 8 JSONB alanı (`AuditLog` ×3, `RequestLog`, `CustomAppProperty`, `CustomAppView`, `CustomAppRecordValue`, `SavedView`) `@JdbcTypeCode(SqlTypes.JSON)` taşır; Java tipi `String` kalır (değer olduğu gibi geçer), hypersistence-utils yine yok — #17'nin amacı korunur, yalnız bağlama mekanizması netleşir. Bayrak dev URL'inden, `.env.example`'dan ve IT'lerden kaldırıldı; mevcut prod env URL'inde kalması zararsız. Native SQL (`CustomAppRecordSearchExecutor`) zaten açık `CAST(? AS jsonb/numeric)` kullanıyordu; `GroupRepository` parametresi UUID.
+- **Doğrulama:** 6 gated IT (gerçek PG + Redis) bayraksız 20/20 yeşil; negatif kontrol — `SavedView`'den anotasyon kaldırılınca `SavedViewIT` tam olarak `column "state" is of type jsonb but expression is of type character varying` ile kırılıyor (testler bağlamayı gerçekten kapsıyor). Hibernate 7.4 Jackson 3 format mapper'ını (`Jackson3JsonFormatMapper`) kendisi buluyor.
+- **Kural:** Yeni JSONB alanı = `String` + `columnDefinition = "jsonb"` + `@JdbcTypeCode(SqlTypes.JSON)` (üçü birlikte).
+- **Durum:** UYGULANDI (2026-11-28).
 
 ---
 

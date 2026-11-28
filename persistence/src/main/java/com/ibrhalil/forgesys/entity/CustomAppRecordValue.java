@@ -8,6 +8,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 import jakarta.persistence.EntityListeners;
 
@@ -15,7 +17,7 @@ import java.util.UUID;
 
 /**
  * One EAV cell (K-15): raw JSON in a {@code jsonb} column (String mapping, the
- * {@link AuditLog} convention; relies on {@code stringtype=unspecified}). No soft
+ * {@link AuditLog} convention; bound as JSON via {@code @JdbcTypeCode}, K-61). No soft
  * delete — clear = row delete, re-set = insert (plain UNIQUE
  * {@code (record_id, property_id)}); a missing row means an empty cell.
  */
@@ -45,6 +47,7 @@ public class CustomAppRecordValue extends GeneratedIdAuditEntity {
      * quoting — {@code value} is a reserved word on H2; quoting stays consistent
      * with PG's lowercase folding.
      */
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "`value`", columnDefinition = "jsonb")
     private String value;
 }
