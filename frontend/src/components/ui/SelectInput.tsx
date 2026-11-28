@@ -116,7 +116,7 @@ export function SelectInput<V>({
   const classNames = {
     control: (state: { isDisabled?: boolean; isFocused?: boolean }) =>
       cn(
-        compact ? 'cursor-pointer rounded text-[13px]' : 'cursor-text rounded-md',
+        compact ? 'cursor-pointer rounded text-[13px]' : 'cursor-text rounded-md text-sm',
         'border bg-main/5 transition-colors',
         state.isDisabled && 'opacity-50 cursor-not-allowed',
         state.isFocused && 'ring-2 ring-accent/50',

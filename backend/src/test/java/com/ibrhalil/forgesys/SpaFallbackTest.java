@@ -12,9 +12,11 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -80,5 +82,27 @@ class SpaFallbackTest {
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.code").value("resource_not_found"));
+    }
+
+    @Test
+    void hashedAssetIsCachedForeverWithoutAuth() throws Exception {
+        mockMvc.perform(get("/assets/app-test.js"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("forgesys-asset-test-marker")))
+                .andExpect(header().string("Cache-Control", "max-age=31536000, public, immutable"));
+    }
+
+    @Test
+    void indexHtmlRevalidatesInsteadOfNoStore() throws Exception {
+        mockMvc.perform(get("/login"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-cache"));
+    }
+
+    @Test
+    void missingAssetIs404NotIndexHtml() throws Exception {
+        mockMvc.perform(get("/assets/gone-after-redeploy.js"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().string(not(containsString("forgesys-spa-test-marker"))));
     }
 }

@@ -150,7 +150,7 @@ export function SearchInput({
             : undefined)
         }
         className={cn(
-          'h-9 w-64 rounded-md border border-glass bg-surface pl-9 text-sm text-main placeholder:text-muted/50 focus:outline-none focus:ring-2 focus:ring-accent/50',
+          'h-9 w-64 sm:w-80 rounded-md border border-glass bg-surface pl-9 text-sm text-main placeholder:text-muted/50 focus:outline-none focus:ring-2 focus:ring-accent/50',
           fields && value ? 'pr-16' : fields || value ? 'pr-9' : 'pr-3',
         )}
       />

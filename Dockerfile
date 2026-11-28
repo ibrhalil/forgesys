@@ -15,8 +15,12 @@ RUN npm run build
 # =======================================================
 # Stage 2: Build the Spring Boot Backend with Maven
 # =======================================================
-FROM maven:3.9.6-eclipse-temurin-21-alpine AS backend-builder
+FROM eclipse-temurin:21-jdk-alpine AS backend-builder
 WORKDIR /app
+
+# Maven wrapper — same Maven version as local dev and CI (.mvn/wrapper)
+COPY mvnw ./
+COPY .mvn ./.mvn
 
 # Copy root pom and module poms first to cache dependencies
 COPY pom.xml ./
@@ -26,18 +30,20 @@ COPY backend/pom.xml ./backend/
 COPY frontend/pom.xml ./frontend/
 
 # Download dependencies (offline mode)
-RUN mvn dependency:go-offline -B
+RUN ./mvnw dependency:go-offline -B
 
 # Copy backend source code
 COPY common/src ./common/src
 COPY persistence/src ./persistence/src
 COPY backend/src ./backend/src
+# K-51: backend build injects mail templates from here into the jar classpath
+COPY infra/templates ./infra/templates
 
 # Copy the frontend built assets from Stage 1 into backend resources static folder
 COPY --from=frontend-builder /app/frontend/dist ./backend/src/main/resources/static
 
 # Build the final self-contained jar file
-RUN mvn clean package -pl backend -am -DskipTests
+RUN ./mvnw clean package -pl backend -am -DskipTests -B
 
 # Rename jar for consistent layer extraction naming
 RUN cp backend/target/forgesys-backend.jar /app/application.jar

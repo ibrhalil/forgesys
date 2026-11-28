@@ -73,7 +73,7 @@ export function QueryInspector() {
       >
         <LuActivity className="h-4 w-4" aria-hidden />
         {queries.length > 0 && (
-          <span className="absolute -right-1.5 -top-1.5 rounded bg-accent px-1 text-[10px] font-semibold leading-4 text-surface">
+          <span className="absolute -right-1.5 -top-1.5 rounded bg-accent px-1 text-[10px] font-semibold leading-4 text-white">
             {queries.length}
           </span>
         )}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { LuEllipsisVertical, LuFilter, LuPlus, LuTrash2 } from 'react-icons/lu';
 import { DetailPanel } from '../../../components/detail/DetailPanel';
@@ -66,10 +66,12 @@ export function RecordsPanel({ customApp }: { customApp: CustomAppDetail }) {
 
   // Switching views drops the transient override (it was scoped to the old view).
   const activeId = activeView?.id ?? null;
-  useEffect(() => {
+  const [overrideViewId, setOverrideViewId] = useState(activeId);
+  if (activeId !== overrideViewId) {
+    setOverrideViewId(activeId);
     setTransient(null);
     setFiltersOpen(false);
-  }, [activeId]);
+  }
 
   const effectiveFilters = transient?.filters ?? activeView?.config?.filters;
   const effectiveSorts = transient?.sorts ?? activeView?.config?.sorts;

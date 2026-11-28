@@ -48,6 +48,7 @@ export function TablePagination({
       {pageSizeOptions && onPageSizeChange ? (
         pageSizeOptions.length <= MAX_SEGMENTS ? (
           <div role="group" aria-label={t('table.rowsPerPage')} className="flex items-center gap-0.5">
+            <span aria-hidden="true" className="mr-1 text-xs text-muted">{t('table.rowsPerPage')}</span>
             {pageSizeOptions.map((n) => (
               <button
                 key={n}

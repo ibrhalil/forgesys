@@ -243,7 +243,6 @@ export function UserDetailPage() {
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder={t('common.min8')}
                   hint={t('common.min8')}
                   error={fieldErrors.password ?? null}
                   required

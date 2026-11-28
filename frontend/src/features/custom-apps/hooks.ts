@@ -20,8 +20,8 @@ function toastMutationError(err: unknown): void {
 }
 
 // ─── Apps ───
-export function useCustomApps(params: CustomAppListParams = {}) {
-  return useQuery({ queryKey: ['customApps', params], queryFn: () => customAppsApi.searchOrList(params), placeholderData: keepPreviousData });
+export function useCustomApps(params: CustomAppListParams = {}, options: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: ['customApps', params], queryFn: () => customAppsApi.searchOrList(params), placeholderData: keepPreviousData, enabled: options.enabled ?? true });
 }
 
 export function useCustomApp(id?: string) {

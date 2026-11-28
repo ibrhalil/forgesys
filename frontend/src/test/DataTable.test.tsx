@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { LuUsers } from 'react-icons/lu';
@@ -103,6 +103,7 @@ describe('DataTable', () => {
     const props = renderTable();
 
     expect(screen.getByRole('button', { name: '10' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Rows per page')).toBeVisible();
 
     await user.click(screen.getByRole('button', { name: '25' }));
     expect(props.onPageSizeChange).toHaveBeenCalledWith(25);
@@ -1315,5 +1316,58 @@ describe('DataTable appliedPrefs (K-56 F3)', () => {
 
     expect(screen.getAllByRole('columnheader').length).toBe(1);
     expect(screen.getByRole('columnheader', { name: /note/i })).toBeInTheDocument();
+  });
+});
+
+describe('DataTable — narrow viewport (auto-card below md)', () => {
+  const stubViewport = (narrow: boolean) =>
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: narrow && query === '(max-width: 767px)',
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    useLocaleStore.setState({ locale: 'en' });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('renders cards instead of a table and keeps the sort control', async () => {
+    stubViewport(true);
+    const user = userEvent.setup();
+    const props = renderTable();
+
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.getByText('Ada')).toBeInTheDocument();
+    // Header controls move into the card control strip (no <thead> in card mode).
+    await user.click(screen.getByRole('button', { name: /Name/ }));
+    expect(props.onSortChange).toHaveBeenCalled();
+  });
+
+  it('opens a card via onRowClick (keyboard too)', async () => {
+    stubViewport(true);
+    const user = userEvent.setup();
+    const onRowClick = vi.fn();
+    renderTable({ onRowClick });
+
+    const card = screen.getByText('Linus').closest('[tabindex="0"]') as HTMLElement;
+    await user.click(card);
+    expect(onRowClick).toHaveBeenLastCalledWith(rows[1]);
+    card.focus();
+    await user.keyboard('{Enter}');
+    expect(onRowClick).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the table on wide viewports, and when the page excludes the card mode', () => {
+    stubViewport(false);
+    const { container } = renderTable();
+    expect(container.querySelector('table')).toBeInTheDocument();
+
+    vi.unstubAllGlobals();
+    stubViewport(true);
+    renderTable({ viewModes: ['table', 'list'] });
+    expect(screen.getAllByRole('table')).toHaveLength(2);
   });
 });

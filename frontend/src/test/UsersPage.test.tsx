@@ -64,4 +64,12 @@ describe('UsersPage (create gating)', () => {
     expect(await screen.findByText('jane@acme.dev')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '+ New User' })).not.toBeInTheDocument();
   });
+
+  it('pluralizes the count units (2 roles, 1 group — never "1 groups")', async () => {
+    renderPage();
+
+    expect(await screen.findByText('roles')).toBeInTheDocument();
+    expect(screen.getByText('group')).toBeInTheDocument();
+    expect(screen.queryByText('groups')).not.toBeInTheDocument();
+  });
 });

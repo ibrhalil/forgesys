@@ -49,7 +49,7 @@ export function LoginPage() {
               onChange={(e) => setTenant(e.target.value)}
               placeholder={t('auth.tenantPlaceholder')}
               autoComplete="organization"
-              className={INPUT_BASE}
+              className={`${INPUT_BASE} border-glass`}
             />
           </div>
 
@@ -65,7 +65,7 @@ export function LoginPage() {
               placeholder={t('auth.emailPlaceholder')}
               required
               autoComplete="email"
-              className={INPUT_BASE}
+              className={`${INPUT_BASE} border-glass`}
             />
           </div>
 
@@ -81,7 +81,7 @@ export function LoginPage() {
               placeholder="••••••••"
               required
               autoComplete="current-password"
-              className={INPUT_BASE}
+              className={`${INPUT_BASE} border-glass`}
             />
           </div>
 

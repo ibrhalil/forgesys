@@ -22,9 +22,12 @@ export function CustomAppsPage() {
   const navigate = useNavigate();
   const { page, setPage, pageSize, setPageSize, sort, toggleSort, search, setSearch, searchFields, setSearchFields, filters, setFilters, q, listParams } =
     useListPageState({ defaultSort: { field: 'name', direction: 'asc' }, storageKey: 'customApps', syncUrl: true });
-  const { data, isLoading, isFetching, error, refetch } = useCustomApps(listParams);
-  // Usage indicator: unfiltered total via a one-row probe (the list above is q-filtered).
-  const { data: usage } = useCustomApps({ page: 0, size: 1 });
+  const { data, isLoading, isFetching, isPlaceholderData, error, refetch } = useCustomApps(listParams);
+  // Usage indicator needs the UNFILTERED total: the list carries it unless a search/filter
+  // is active — only then is a one-row probe sent.
+  const isFiltered = !!q || filters.length > 0;
+  const { data: probe } = useCustomApps({ page: 0, size: 1 }, { enabled: isFiltered });
+  const usage = isFiltered ? probe : isPlaceholderData ? undefined : data;
   const { data: planLimits } = usePlanLimits();
   const delApp = useDeleteCustomApp();
   const canWrite = useAuthStore((s) => s.hasAuthority(PERMISSIONS.CUSTOM_APP_WRITE));

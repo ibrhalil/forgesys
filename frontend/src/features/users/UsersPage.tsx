@@ -131,7 +131,7 @@ export function UsersPage() {
         u.roleCount ? (
           <span>
             <span className="font-semibold text-accent">{u.roleCount}</span>{' '}
-            <span className="lowercase text-muted">{t('common.roles')}</span>
+            <span className="text-muted">{t(u.roleCount === 1 ? 'common.unit.role.one' : 'common.unit.role.other')}</span>
           </span>
         ) : (
           <span className="text-muted">—</span>
@@ -150,7 +150,7 @@ export function UsersPage() {
         u.groupCount ? (
           <span>
             <span className="font-semibold text-accent-blue">{u.groupCount}</span>{' '}
-            <span className="lowercase text-muted">{t('common.groups')}</span>
+            <span className="text-muted">{t(u.groupCount === 1 ? 'common.unit.group.one' : 'common.unit.group.other')}</span>
           </span>
         ) : (
           <span className="text-muted">—</span>

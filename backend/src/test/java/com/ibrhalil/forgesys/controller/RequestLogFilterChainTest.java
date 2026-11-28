@@ -128,6 +128,25 @@ class RequestLogFilterChainTest extends AbstractRbacWebTest {
     }
 
     @Test
+    void skipsWriteForSpaRequestsOnTenantHost() throws Exception {
+        String traceId = "reqlog-spa-" + UUID.randomUUID();
+
+        // Tenant resolved (subdomain host) but not an API call — SPA shell/asset
+        // downloads must not produce request-log rows.
+        chainMvc.perform(get("/login")
+                        .header("Host", HOST)
+                        .header("X-Request-Id", traceId))
+                .andExpect(status().isOk());
+
+        chainMvc.perform(get("/api/v1/request-logs")
+                        .param("traceId", traceId)
+                        .header("Host", HOST)
+                        .cookie(auth("reqlog.probe@tenant.test", "iam:audit:read")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.meta.totalElements").value(0));
+    }
+
+    @Test
     void filtersAreRegisteredInsideTheSecurityChain() {
         // The registration beans ARE the fix: the filters must not float on their
         // @Component auto-registration (lowest precedence / outside the chain).

@@ -5,6 +5,7 @@ import { usePlatformAuthStore } from '../../store/platformAuthStore';
 import { PLATFORM_PERMISSIONS } from '../../lib/permissions';
 import { BreadcrumbTargetContext } from '../../components/BreadcrumbTargetContext';
 import { LanguageToggle } from '../../components/LanguageToggle';
+import { ThemeToggle } from '../../components/ThemeToggle';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Spinner } from '../../components/ui/Spinner';
 import { useT } from '../../lib/i18n';
@@ -91,6 +92,10 @@ export function PlatformShell() {
       <div className="flex items-center justify-between px-1">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-muted/70">{t('nav.language')}</span>
         <LanguageToggle />
+      </div>
+      <div className="flex items-center justify-between px-1">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted/70">{t('nav.theme')}</span>
+        <ThemeToggle />
       </div>
       <div className="flex items-center gap-2">
         <span

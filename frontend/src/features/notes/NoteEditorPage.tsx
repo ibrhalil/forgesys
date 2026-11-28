@@ -38,7 +38,9 @@ export function NoteEditorPage() {
   const { data: note, isLoading } = useNote(isNew ? undefined : noteId);
   const { data: typeCatalog } = useProjectTypes();
   const defaultNotesProjectId = typeCatalog?.find((c) => c.type === 'NOTES')?.defaultProjectId ?? null;
-  const [projectId, setProjectId] = useState<string | null>(searchParams.get('projectId'));
+  const [pickedProjectId, setProjectId] = useState<string | null>(searchParams.get('projectId'));
+  // ?projectId= absent → default NOTES container once the catalog resolves (derived, no effect).
+  const projectId = pickedProjectId ?? (isNew ? defaultNotesProjectId : null);
   // Target-container label for the picker seed (create mode only — edit keeps
   // the container fixed and shows it as a Badge).
   const { data: projectDetail } = useProject(isNew ? projectId ?? undefined : undefined);
@@ -68,13 +70,6 @@ export function NoteEditorPage() {
       setPinned(note.pinned);
     }
   }, [note]);
-
-  // Late catalog resolve: ?projectId= absent → default NOTES container once known.
-  useEffect(() => {
-    if (isNew && !projectId && defaultNotesProjectId) {
-      setProjectId(defaultNotesProjectId);
-    }
-  }, [isNew, projectId, defaultNotesProjectId]);
 
   const categoryOptions = (categories?.items ?? []).map((c: NoteCategory) => ({ value: c.id, label: c.name }));
   const saving = create.isPending || update.isPending;

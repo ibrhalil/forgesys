@@ -21,6 +21,13 @@ spring:
         # selector (5..1000). Values above this are silently clamped by Spring Data.
         max-page-size: 1000
 
+# Embedded SPA payloads only (main JS ~480 kB -> ~140 kB gzip; prod has no edge proxy, K-33).
+# JSON API responses are deliberately NOT compressed: no BREACH-style surface to reason about.
+server:
+  compression:
+    enabled: true
+    mime-types: text/html,text/css,text/javascript,application/javascript,image/svg+xml
+
 management:
   endpoints:
     web:
