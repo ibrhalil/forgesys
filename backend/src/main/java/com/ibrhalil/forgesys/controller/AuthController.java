@@ -11,6 +11,7 @@ import com.ibrhalil.forgesys.dto.LoginRequest;
 import com.ibrhalil.forgesys.dto.LoginResponse;
 import com.ibrhalil.forgesys.dto.PlatformSwitchExchangeRequest;
 import com.ibrhalil.forgesys.dto.PlatformSwitchExchangeResponse;
+import com.ibrhalil.forgesys.dto.PublicConfigResponse;
 import com.ibrhalil.forgesys.dto.RefreshRequest;
 import com.ibrhalil.forgesys.dto.ResetPasswordRequest;
 import com.ibrhalil.forgesys.dto.SubdomainSuggestionRequest;
@@ -26,9 +27,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -48,6 +51,9 @@ public class AuthController {
     private final PlatformSwitchService platformSwitchService;
     private final JwtCookieProperties cookieProperties;
 
+    @Value("${forgesys.multi-tenancy.base-domain:localhost}")
+    private String baseDomain;
+
     @PostMapping("/company/register")
     public ResponseEntity<CompanyRegisterResponse> registerCompany(@Valid @RequestBody CompanyRegisterRequest request) {
         // Phase 1 only: PROVISIONING Company + token email — tenant not ready yet,
@@ -61,6 +67,12 @@ public class AuthController {
         // Phase 2: CREATE SCHEMA + Flyway + admin user; synchronous and heavy.
         CompanyVerifyResponse body = tenantProvisioningService.verifyAndProvision(request.token());
         return ResponseEntity.ok(body);
+    }
+
+    /** Bare-host SPA bootstrap (K-62): tenants live at {@code <subdomain>.<baseDomain>}. */
+    @GetMapping("/company/public-config")
+    public ResponseEntity<PublicConfigResponse> publicConfig() {
+        return ResponseEntity.ok(new PublicConfigResponse(baseDomain));
     }
 
     @PostMapping("/company/suggest-subdomain")

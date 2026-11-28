@@ -11,6 +11,7 @@ RBAC enforcement via `@EnableMethodSecurity` (`SecurityConfig`) + `@PreAuthorize
 | `POST` | `/api/v1/auth/company/register` | K-21 phase 1 — creates a `PROVISIONING` Company + `TenantVerificationToken` and emails the verification link. 202 Accepted (tenant not ready yet). NO schema/Flyway/admin user. |
 | `POST` | `/api/v1/auth/company/verify` | K-21 phase 2 — consumes the token, runs `CREATE SCHEMA` + Flyway tenant migration + admin user, promotes Company to `ACTIVE`. 200 OK. |
 | `POST` | `/api/v1/auth/company/suggest-subdomain` | K-21 — slug candidates (Turkish-aware) for an org name; up to 3 unique suggestions. |
+| `GET` | `/api/v1/auth/company/public-config` | K-62 — `{baseDomain}` for the bare-host SPA: login/verify send users to `<tenant>.<baseDomain>` (prod resolves the tenant from the Host only). |
 | `POST` | `/api/v1/auth/verify-email` | [K-48] consumes a single-use email-verification token (`t_auth_tokens`, digest lookup). Public; tenant from `TenantFilter` (subdomain-anchored link). Already-verified → idempotent 200. |
 | `POST` | `/api/v1/auth/forgot-password` | [K-48] starts the self-service password reset. ALWAYS 200 — unknown/disabled addresses and mail failures are indistinguishable (no enumeration). |
 | `POST` | `/api/v1/auth/reset-password` | [K-48] consumes the reset token, applies the new password and kills ALL of the user's sessions (admin-reset revoke chain). Audited `user_password_reset_self`. |

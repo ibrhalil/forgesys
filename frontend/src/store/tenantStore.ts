@@ -11,14 +11,12 @@ function resolveInitialTenant(): string | null {
   const stored = localStorage.getItem('sf_tenant_id');
   if (stored) return stored;
 
-  // 2. Subdomain detection
+  // 2. Dev subdomain detection (`<tenant>.localhost`). Real domains are NOT guessed here:
+  // a multi-label BASE_DOMAIN (app.example.com) would be misread as tenant "app" — pages
+  // that need the host's tenant use lib/tenantHost with the server's baseDomain (K-62).
   const hostname = window.location.hostname;
   if (hostname.endsWith('.localhost')) {
     return hostname.replace('.localhost', '');
-  }
-  const parts = hostname.split('.');
-  if (parts.length > 2) {
-    return parts[0];
   }
   return null;
 }

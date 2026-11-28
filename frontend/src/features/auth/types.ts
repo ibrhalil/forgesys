@@ -51,6 +51,11 @@ export interface MeResponse {
 }
 
 // K-21 tenant signup — two-phase provisioning (register -> email verify -> activate)
+/** `GET /auth/company/public-config` (K-62): tenants live at `<subdomain>.<baseDomain>`. */
+export interface PublicConfig {
+  baseDomain: string;
+}
+
 export interface RegisterRequest {
   companyName: string;
   subdomain: string;

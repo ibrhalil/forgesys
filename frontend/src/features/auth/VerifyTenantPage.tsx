@@ -9,6 +9,8 @@ import { useTenantStore } from '../../store/tenantStore';
 import { ApiError } from '../../lib/api';
 import { useT, type MessageKey } from '../../lib/i18n';
 import type { VerifyTenantResponse } from './types';
+import { tenantOrigin } from '../../lib/tenantHost';
+import { usePublicConfig } from './hooks';
 
 type State =
   | { kind: 'verifying' }
@@ -30,6 +32,7 @@ export function VerifyTenantPage() {
     token ? { kind: 'verifying' } : { kind: 'error', messageKey: 'auth.verify.err.noToken' },
   );
   const setTenantId = useTenantStore((s) => s.setTenantId);
+  const { data: publicConfig } = usePublicConfig();
 
   const firedRef = useRef(false);
   useEffect(() => {
@@ -80,13 +83,21 @@ export function VerifyTenantPage() {
               </p>
               <p className="mt-1 text-xs text-muted/70">{t('auth.verify.canLogin')}</p>
             </div>
-            <Link
-              to="/login"
-              onClick={() => setTenantId(state.data.subdomain)}
-              className="w-full"
-            >
-              <Button variant="primary" className="w-full">{t('auth.verify.loginAsAdmin')}</Button>
-            </Link>
+            {publicConfig ? (
+              // K-62: the verify link lands on the bare host; the admin signs in on the
+              // tenant's own subdomain (prod resolves the tenant from the Host only).
+              <a href={`${tenantOrigin(state.data.subdomain, publicConfig.baseDomain)}/login`} className="w-full">
+                <Button variant="primary" className="w-full">{t('auth.verify.loginAsAdmin')}</Button>
+              </a>
+            ) : (
+              <Link
+                to="/login"
+                onClick={() => setTenantId(state.data.subdomain)}
+                className="w-full"
+              >
+                <Button variant="primary" className="w-full">{t('auth.verify.loginAsAdmin')}</Button>
+              </Link>
+            )}
           </div>
         )}
 

@@ -1,0 +1,17 @@
+# K-62 Traefik dynamic config (file provider — no Docker socket). Every HTTPS request goes to
+# the app; tenant routing stays in the app (TenantFilter reads the original Host header,
+# which Traefik passes through). Entrypoints + certificates are static flags in the compose file.
+http:
+  routers:
+    app:
+      rule: "PathPrefix(`/`)"
+      entryPoints: [websecure]
+      service: app
+      # Resolver + wildcard domains (BASE_DOMAIN, *.BASE_DOMAIN) live on the websecure
+      # entrypoint (compose flags) — the rule has no Host to derive them from.
+      tls: {}
+  services:
+    app:
+      loadBalancer:
+        servers:
+          - url: "http://app:8080"

@@ -1,16 +1,23 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { AuthCard } from './components/AuthCard';
 import { useAuthStore } from '../../store/authStore';
 import { useTenantStore } from '../../store/tenantStore';
 import { Button } from '../../components/ui/Button';
 import { useT } from '../../lib/i18n';
 import { INPUT_BASE } from '../../components/ui/styles';
+import { navigateToOrigin, tenantFromHost, tenantOrigin } from '../../lib/tenantHost';
+import { usePublicConfig } from './hooks';
 
 export function LoginPage() {
-  const [email, setEmail] = useState('');
+  const [searchParams] = useSearchParams();
+  const [email, setEmail] = useState(searchParams.get('email') ?? '');
   const [password, setPassword] = useState('');
-  const [tenant, setTenant] = useState(useTenantStore.getState().tenantId ?? '');
+  const [tenantInput, setTenant] = useState(useTenantStore.getState().tenantId ?? '');
+  const { data: publicConfig } = usePublicConfig();
+  // On a tenant subdomain the host IS the tenant (prod resolves it from the Host only).
+  const hostTenant = publicConfig ? tenantFromHost(window.location.hostname, publicConfig.baseDomain) : null;
+  const tenant = hostTenant ?? tenantInput;
   const login = useAuthStore((s) => s.login);
   const isSubmitting = useAuthStore((s) => s.isSubmitting);
   const setTenantId = useTenantStore((s) => s.setTenantId);
@@ -22,6 +29,13 @@ export function LoginPage() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    const target = tenant.trim().toLowerCase();
+    // Bare domain or another tenant's host: the session (host-scoped cookies) must be created
+    // on the tenant's own subdomain — go there with the email prefilled.
+    if (publicConfig && target && target !== hostTenant) {
+      navigateToOrigin(`${tenantOrigin(target, publicConfig.baseDomain)}/login?email=${encodeURIComponent(email)}`);
+      return;
+    }
     if (tenant) setTenantId(tenant);
     const success = await login(email, password);
     if (success) navigate(from, { replace: true });
@@ -47,6 +61,7 @@ export function LoginPage() {
               type="text"
               value={tenant}
               onChange={(e) => setTenant(e.target.value)}
+              readOnly={hostTenant !== null}
               placeholder={t('auth.tenantPlaceholder')}
               autoComplete="organization"
               className={`${INPUT_BASE} border-glass`}
