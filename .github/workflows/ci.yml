@@ -111,6 +111,23 @@ jobs:
           java-version: '21'
           cache: maven
 
+      # setup-java caches only ~/.m2/repository — the wrapper's Maven distribution
+      # (~/.m2/wrapper) was re-downloaded per job, and one transient Central fetch
+      # failure (mvnw calls wget once, no retry) failed a PR run.
+      - name: Cache Maven wrapper distribution
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: mvnw-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
+      - name: Warm up Maven wrapper (retry transient download failures)
+        run: |
+          for attempt in 1 2 3; do
+            ./mvnw --no-transfer-progress --version && exit 0
+            echo "mvnw bootstrap attempt $attempt failed; retrying in 15s"; sleep 15
+          done
+          exit 1
+
       # Test profili H2 (MODE=PostgreSQL) kullanır -> PostgreSQL/Redis gerekmez.
       # Sadece backend + upstream (common, persistence) build edilir. frontend
       # modülü atlanır çünkü paralel "frontend" job'ında lint+test+build koşar;
@@ -137,6 +154,23 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+
+      # setup-java caches only ~/.m2/repository — the wrapper's Maven distribution
+      # (~/.m2/wrapper) was re-downloaded per job, and one transient Central fetch
+      # failure (mvnw calls wget once, no retry) failed a PR run.
+      - name: Cache Maven wrapper distribution
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: mvnw-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
+      - name: Warm up Maven wrapper (retry transient download failures)
+        run: |
+          for attempt in 1 2 3; do
+            ./mvnw --no-transfer-progress --version && exit 0
+            echo "mvnw bootstrap attempt $attempt failed; retrying in 15s"; sleep 15
+          done
+          exit 1
 
       # Gerçek PG (tenant izolasyonu + modül aktivasyonu + JSONB search) ve
       # gerçek Redis (refresh rotation/reuse state machine) doğrulaması.
@@ -215,6 +249,23 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+
+      # setup-java caches only ~/.m2/repository — the wrapper's Maven distribution
+      # (~/.m2/wrapper) was re-downloaded per job, and one transient Central fetch
+      # failure (mvnw calls wget once, no retry) failed a PR run.
+      - name: Cache Maven wrapper distribution
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: mvnw-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
+      - name: Warm up Maven wrapper (retry transient download failures)
+        run: |
+          for attempt in 1 2 3; do
+            ./mvnw --no-transfer-progress --version && exit 0
+            echo "mvnw bootstrap attempt $attempt failed; retrying in 15s"; sleep 15
+          done
+          exit 1
 
       # Lock file yok — frontend job'ı ile aynı ~/.npm tarball cache pattern'i.
       - name: Cache npm (~/.npm)
