@@ -32,7 +32,7 @@ Standart haline gelmiş kararlar. Yeni gereksinim bunlardan biriyle çelişirse 
 | 12 | Sort/filter = whitelist + `FilterFieldSet` alan kayıtları (K-49) + `sq` blob wire (K-55); kayıt jpamodelgen isim sabitleriyle | K-49 + backend/AGENTS.md |
 | 13 | Frontend = data-driven routing + RequirePermission + TanStack Query + Zustand | frontend/AGENTS.md |
 | 14 | Auth transport = httpOnly cookie + transparent refresh | K-34 |
-| 15 | Migration sürümleme = location başına tek `V1` baseline + `V2+` (K-36 + 2026-08-27 consolidation) | K-36 |
+| 15 | Migration sürümleme = location başına tek `V1` baseline + `V2+`; **ilk prod deploy'dan sonra mevcut migration'lar değişmez/birleşmez** | K-36 |
 | 16 | Test stratejisi = H2 default + gated gerçek PG/Redis IT | RISK-20 |
 | 17 | JSONB = düz `String` + `columnDefinition="jsonb"` + `@JdbcTypeCode(SqlTypes.JSON)` bağlama (hypersistence-utils yok; global `stringtype` bayrağı yok) | K-15 + K-61 |
 | 18 | DTO mapping = manuel `toResponse` (MapStruct iptal) | K-37 |
@@ -158,6 +158,7 @@ Standart haline gelmiş kararlar. Yeni gereksinim bunlardan biriyle çelişirse 
 - **Bağlam:** Deploy edilmiş DB yokken migration geçmişi `V1..V8` birikmişti.
 - **Karar:** Tüm pre-1.0.0 migration'lar alan-bazlı `V1.x` baseline ailesine indirildi (public: `V1`, `V1.1`; tenant: `V1`..`V1.3`). Ölü `t_refresh_tokens` + `RefreshToken` entity silindi; `version BIGINT NOT NULL DEFAULT 0` gömüldü; `baselineOnMigrate` kaldırıldı (fresh-DB-only). Yeni migration'lar `V2+`.
 - **Durum:** UYGULANDI (2026-08-22; 2026-08-27'de location başına tek `V1__baseline.sql`'e indirildi). Pre-prod/fresh-DB-only — eski yerel DB'ler sıfırlanır.
+- **K-36 amend (2026-11-29) — squash dönemi ilk prod deploy'la biter:** ilk prod kurulumundan itibaren commit'lenmiş hiçbir migration dosyası (public/tenant/module) düzenlenmez, birleştirilmez, yeniden numaralandırılmaz, silinmez; değişiklik yalnız yeni `V(n+1)` dosyasıyla gelir. Gerekçe: Flyway checksum uyuşmazlığı public şemada açılışı durdurur, tenant şemalarında ise `TenantMigrationRunner` hatayı tenant başına yutar ([RISK-37](#risk-37)) → sessizce eski şemada kalan tenant'lar. "Fresh-DB-only" ve yerel DB sıfırlama yalnız dev için geçerli kalır.
 
 ### K-37
 **API/wire Tutarlılık Geçişi**
@@ -472,6 +473,18 @@ Standart haline gelmiş kararlar. Yeni gereksinim bunlardan biriyle çelişirse 
 **RbacSeeder startup privilege escalation (P0)**
 - **Karar:** Seeder startup'ta ASLA kullanıcı rol ataması yapmaz; Admin yalnızca provisioning sırasında explicit `assignAdminTo(user)` ile verilir. Yan düzeltmeler aynı sette: kilitli hesap refresh'te de bloklu (`isEffectivelyNonLocked`); `revoke` rotasyon zincirini (`rotatedTo`) takip ediyor (Redis + InMemory parite).
 - **Durum:** ÇÖZÜLDÜ (2026-08-16 + 2026-08-23 Redis-outage seti). Redis kesinti davranışı bilinçli: rate-limit + blacklist fail-open; `rotate`→temiz 401; session list/revoke→boş/false; yalnız `issue` fail-closed → 503 `service_unavailable`. Bilinçli kalan: revoke zincir yürüyüşü Redis'te atomik değil (çoklu-instance çift-logout yarışı, sınırlı zarar).
+
+### RISK-37
+**Açılışta tenant başına işler O(tenant) ve hatayı yutar (P2) — AÇIK (izleniyor)**
+- **Bağlam:** Her açılışta `TenantMigrationRunner` (tenant Flyway), `ModuleSyncRunner` (modül migration/izin senkronu) ve `RbacSeeder` tüm tenant şemalarını sırayla dolaşır; tenant başına hata `log.error` ile yutulur, uygulama yine ayağa kalkar. Hangi tenant'ın geride kaldığını gösteren health/metric yok (`TenantMetrics` yalnız aktif tenant sayısını verir).
+- **Ölçüm (2026-11-29, dev):** 104 aktif tenant, bekleyen migration yok → açılış 4,9 sn; tenant penceresi ~0,7 sn / 75 şema (≈10 ms/şema). Normal durumda maliyet düşük; risk iki yerde: (1) yeni bir tenant migration'ı geldiğinde açılış N × migration süresine çıkar (prod healthcheck `start_period` 60 sn), (2) hata yutulduğu için bir tenant sessizce eski şemada kalabilir.
+- **Karar:** Şimdilik uygulama içi runner'lar kalır. Ayrı bir tek-seferlik `migrate` servisine (compose'da app'ten önce biten one-shot) geçiş tetikleyicileri: ① uzun bir tenant migration'ı açılışı `start_period`'a yaklaştırırsa, ② ikinci bir app instance'ı planlanırsa, ③ ~1000 tenant'a yaklaşılırsa. Bu geçişten önce yapılacak küçük adım: "son sürümde olmayan tenant" sayısını gösteren metric/health göstergesi (sessiz sapmayı görünür kılar).
+
+### RISK-38
+**`SET search_path` oturum seviyesinde — PgBouncer transaction pooling ile tenant sızıntısı (P0 — gelecek koşullu)**
+- **Bağlam:** `SchemaPerTenantConnectionProvider` bağlantı alınırken `SET search_path TO <tenant>, public` (oturum seviyesi, `SET LOCAL` değil) çalıştırır ve bırakırken sıfırlar; Hikari autocommit açık olduğundan `SET` kendi örtük transaction'ında koşar. Doğrudan Hikari → PostgreSQL bağlantısında bu güvenlidir (bağlantı = oturum).
+- **Risk:** PgBouncer **transaction** modunda sunucu bağlantısı her transaction sonunda havuza döner: `SET` bir sunucu bağlantısında, sonraki sorgular başka birinde (başka tenant'ın `search_path`'iyle) koşabilir → **tenant'lar arası veri sızıntısı**. Statement modu da aynı.
+- **Karar:** Araya bağlantı havuzlayıcı eklenirse yalnız **session** modu kullanılır. Transaction pooling gerçekten gerekirse önce bağlantı sağlayıcı değişir (ör. her transaction başında `SET LOCAL search_path` / şema-nitelikli SQL) ve `CrossTenantIsolationTest` o topolojide koşturulur. Bugün PgBouncer yok — risk yalnız topoloji değişirse doğar.
 
 ---
 

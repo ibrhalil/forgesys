@@ -9,7 +9,7 @@
 ## Kalan işler
 
 ### Ertelenen teknik işler (tek tek, onayla — plan: [`plans/prod-ready.md`](plans/prod-ready.md) Faz D)
-- [ ] Mimari kayıt notları: açılıştaki tenant başına işler (migration/modül sync/RBAC seed) için ayrı migration job eşiği · K-36'ya "ilk prod tenant'ından sonra migration birleştirme yok" · RISK: `search_path` ↔ PgBouncer transaction pooling
+- [ ] "Son sürümde olmayan tenant" metric/health göstergesi ([RISK-37](DECISIONS.md#risk-37) — sessiz şema sapmasını görünür kılar; ayrı `migrate` servisine geçiş tetikleyicileri orada)
 - [ ] `t_request_logs` index sadeleştirmesi (yeni tenant migration — önce sor, RISK-16)
 - [ ] TypeScript 7 · Java 25 (bilinçli ertelendi; yeniden değerlendirilecek)
 - [ ] Koşullu: büyük dosya bölme (`UserService`, `DataTable`) ilgili özellik işiyle; kalan 7 `set-state-in-effect` uyarısı
