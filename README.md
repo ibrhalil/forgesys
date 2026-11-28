@@ -60,7 +60,7 @@ docker compose up -d                 # PostgreSQL + Redis + Mailpit (http://loca
 cd frontend && npm ci && npm run dev # http://localhost:3000 (/api -> :8080 proxy)
 ```
 
-- **IntelliJ:** hazır çalıştırma yapılandırmaları `.run/` altında (Dev / Build / Test / Local prod) — hangisi ne zaman: [`.run/README.md`](.run/README.md)
+- **IntelliJ:** hazır çalıştırma yapılandırmaları `.run/` altında; hangisi ne zaman: [`.run/README.md`](.run/README.md)
 - Tenant'lar `http://<şirket>.localhost:3000` adresinde; kayıt: http://localhost:3000/register
 - Platform konsolu: http://localhost:3000/platform/login (`platform-admin@forgesys.dev` / `change-me-platform-admin`)
 - Swagger UI (yalnız dev): http://localhost:8080/swagger-ui.html
