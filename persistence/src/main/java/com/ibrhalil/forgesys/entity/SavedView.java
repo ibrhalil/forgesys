@@ -11,6 +11,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /**
  * Per-user named list snapshot (K-56 F3) — the DB replacement of the localStorage
@@ -40,6 +42,7 @@ public class SavedView extends GeneratedIdAuditEntity {
     private String name;
 
     /** Frontend view snapshot JSON (ListQuerySnapshot v2) — jsonb, read back verbatim. */
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, columnDefinition = "jsonb")
     private String state;
 }

@@ -85,9 +85,6 @@ class SavedViewIT {
         registry.add("spring.flyway.enabled", () -> "true");
         registry.add("spring.flyway.schemas", () -> "public");
         registry.add("spring.flyway.locations", () -> "classpath:db/migration/public");
-        // Mirror of the dev/prod JDBC URLs: binds Strings as unspecified so PG casts
-        // them into the jsonb state column.
-        registry.add("spring.datasource.hikari.data-source-properties.stringtype", () -> "unspecified");
     }
 
     @Autowired private CompanyRepository companyRepository;
