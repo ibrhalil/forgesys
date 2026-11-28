@@ -48,7 +48,7 @@ public class CustomAppPropertyValueValidator {
     }
 
     private void validateText(CustomAppProperty property, JsonNode value) {
-        if (!value.isTextual()) {
+        if (!value.isString()) {
             invalid(property, "expected a string");
         }
         String text = value.stringValue();
@@ -68,7 +68,7 @@ public class CustomAppPropertyValueValidator {
     }
 
     private void validateSelect(CustomAppProperty property, JsonNode value) {
-        if (!value.isTextual()) {
+        if (!value.isString()) {
             invalid(property, "expected one of the configured options (string)");
         }
         String option = value.stringValue();
@@ -78,7 +78,7 @@ public class CustomAppPropertyValueValidator {
     }
 
     private void validateDate(CustomAppProperty property, JsonNode value) {
-        if (!value.isTextual()) {
+        if (!value.isString()) {
             invalid(property, "expected an ISO-8601 date string (YYYY-MM-DD)");
         }
         try {
@@ -104,7 +104,7 @@ public class CustomAppPropertyValueValidator {
     }
 
     private UUID parseUuid(CustomAppProperty property, JsonNode value) {
-        if (!value.isTextual()) {
+        if (!value.isString()) {
             invalid(property, "expected a UUID string");
         }
         try {
@@ -133,7 +133,7 @@ public class CustomAppPropertyValueValidator {
     private UUID targetCustomAppId(CustomAppProperty property) {
         JsonNode config = parseConfig(property);
         JsonNode target = config == null ? null : config.get("targetCustomAppId");
-        if (target == null || !target.isTextual()) {
+        if (target == null || !target.isString()) {
             throw new BusinessException(ErrorCode.CUSTOM_APP_PROPERTY_CONFIG_INVALID,
                     "Property '" + property.getName() + "' has no target app configured");
         }

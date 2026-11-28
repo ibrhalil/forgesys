@@ -1,6 +1,5 @@
 package com.ibrhalil.forgesys.service;
 
-import com.ibrhalil.forgesys.common.tenant.TenantContext;
 import com.ibrhalil.forgesys.config.PlanDefinition;
 import com.ibrhalil.forgesys.config.RbacSeeder;
 import com.ibrhalil.forgesys.dto.CompanyRegisterRequest;
@@ -26,6 +25,7 @@ import com.ibrhalil.forgesys.security.TokenHasher;
 import com.ibrhalil.forgesys.service.mail.MailMessage;
 import com.ibrhalil.forgesys.service.mail.MailSender;
 import com.ibrhalil.forgesys.service.mail.MailTemplate;
+import com.ibrhalil.forgesys.tenant.TenantContextExecutor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -43,6 +43,7 @@ import java.sql.Statement;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Locale;
 import java.util.UUID;
 
 /**
@@ -140,15 +141,10 @@ public class TenantProvisioningService {
         String schemaName = company.getSchemaName();
         createSchema(schemaName);
         runTenantMigrations(schemaName);
-        // RISK-26: set TenantContext BEFORE the REQUIRES_NEW session opens — the
+        // RISK-26: the tenant context must be set BEFORE the REQUIRES_NEW session opens — the
         // schema resolver runs at session-open time (createAdminUser also sets defensively).
-        TenantContext.setCurrentTenant(schemaName);
-        User adminUser;
-        try {
-            adminUser = self.getObject().createAdminUser(schemaName, verification);
-        } finally {
-            TenantContext.clear();
-        }
+        User adminUser = TenantContextExecutor.inTenantContext(schemaName,
+                () -> self.getObject().createAdminUser(schemaName, verification));
 
         // [RISK-30] Drop the pre-hashed credentials now; a rollback restores the hash
         // (DEBT-10 recovery retries still work).
@@ -247,7 +243,7 @@ public class TenantProvisioningService {
     }
 
     private String buildSchemaName(String subdomain) {
-        String sanitized = subdomain.toLowerCase()
+        String sanitized = subdomain.toLowerCase(Locale.ROOT)
                 .replaceAll("[^a-z0-9-]", "")
                 .replace("-", "_");
         if (sanitized.isEmpty()) {
@@ -286,9 +282,7 @@ public class TenantProvisioningService {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public User createAdminUser(String schemaName, TenantVerificationToken verification) {
-        try {
-            TenantContext.setCurrentTenant(schemaName);
-
+        return TenantContextExecutor.inTenantContext(schemaName, () -> {
             User user = new User();
             user.setUsername(deriveUsername(verification.getAdminEmail()));
             user.setEmail(verification.getAdminEmail());
@@ -315,9 +309,7 @@ public class TenantProvisioningService {
             });
             log.info("Admin user created for tenant schema: {}", schemaName);
             return user;
-        } finally {
-            TenantContext.clear();
-        }
+        });
     }
 
     private String deriveUsername(String email) {

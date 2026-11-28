@@ -35,7 +35,7 @@ cp .env.example .env        # yalnız REQUIRED bloğu: domain, ACME e-postası, 
 docker compose -f docker-compose-prod.yml up -d --build
 ```
 
-Traefik `BASE_DOMAIN` + `*.BASE_DOMAIN` wildcard sertifikasını (Let's Encrypt, Cloudflare DNS-01) kendisi alır; DB şifresi, pepper, JWT anahtarları ve ilk platform admin şifresi ilk açılışta `infra/secrets/`'a üretilir. **Yedek:** `infra/secrets/` + `infra/data/`. Ayrıntı: [K-62](docs/DECISIONS.md#k-62).
+Traefik `BASE_DOMAIN` + `*.BASE_DOMAIN` wildcard sertifikasını (Let's Encrypt, Cloudflare DNS-01) kendisi alır — token önce ön kontrolden geçer. DB şifresi, pepper, JWT anahtarları ve ilk platform admin şifresi ilk açılışta `infra/secrets/`'a üretilir. Prometheus + Alertmanager alarmları `ALERT_EMAIL`'e yollar (arayüzler yalnız SSH tüneliyle). **Yedek:** `infra/secrets/` + `infra/data/`. Ayrıntı: [K-62](docs/DECISIONS.md#k-62), [K-63](docs/DECISIONS.md#k-63).
 
 ## Geliştirme ortamı
 

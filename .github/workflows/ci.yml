@@ -65,7 +65,7 @@ jobs:
 
           BACKEND_RE='^(backend|common|persistence)/|^pom\.xml$|^mvnw(\.cmd)?$|^\.github/workflows/ci\.yml$'
           FRONTEND_RE='^frontend/|^\.npmrc$|^\.nvmrc$|^\.github/workflows/ci\.yml$'
-          DOCKER_RE='^Dockerfile$|^\.dockerignore$|^docker-compose[^/]*\.yml$|^\.env\.example$|^infra/(gateway|secrets-init)/|^\.github/workflows/ci\.yml$'
+          DOCKER_RE='^Dockerfile$|^\.dockerignore$|^docker-compose[^/]*\.yml$|^\.env\.example$|^infra/(gateway|secrets-init|monitoring)/|^\.github/workflows/ci\.yml$'
 
           filter() { printf '%s\n' "$FILES" | grep -Eq "$1" && echo true || echo false; }
 
@@ -229,7 +229,7 @@ jobs:
   # secrets bootstrap must never rewrite an existing secret (a new pepper would invalidate
   # every stored password hash).
   compose:
-    name: Compose (prod config + secrets-init)
+    name: Compose (prod config, secrets-init, monitoring)
     needs: changes
     if: needs.changes.outputs.docker == 'true'
     runs-on: ubuntu-latest
@@ -252,6 +252,28 @@ jobs:
           run_init && digest > /tmp/first
           run_init && digest | diff /tmp/first -
           test "$(wc -l < /tmp/first)" -eq 5
+
+      # Monitoring config is code: config syntax, alert-rule unit tests (each alert fires and
+      # stays quiet as intended) and the rendered Alertmanager config in both modes.
+      - name: Prometheus config + alert-rule unit tests
+        run: |
+          docker run --rm -v "$PWD/infra/monitoring:/etc/prometheus:ro" --entrypoint promtool \
+            prom/prometheus:v3.16.0 check config /etc/prometheus/prometheus.yml
+          docker run --rm -v "$PWD/infra/monitoring:/m:ro" -w /m --entrypoint promtool \
+            prom/prometheus:v3.16.0 test rules alert-rules.test.yml
+
+      - name: Alertmanager config (e-mail and UI-only modes)
+        run: |
+          check() { docker run --rm "$@" -v "$PWD/infra/monitoring/alertmanager-entrypoint.sh:/e.sh:ro" \
+            --entrypoint sh prom/alertmanager:v0.35.1 /e.sh check; }
+          check -e ALERT_EMAIL=ops@example.com -e MAIL_HOST=smtp.example.com -e MAIL_FROM=ci@example.com \
+            -e MAIL_USERNAME=u -e MAIL_PASSWORD="p'a\"ss" -e MAIL_SMTP_AUTH=true -e MAIL_SMTP_STARTTLS=true
+          check
+
+      - name: Gateway preflight skips local domains
+        run: |
+          docker run --rm -e BASE_DOMAIN=localhost -e CF_DNS_API_TOKEN=x \
+            -v "$PWD/infra/gateway/preflight.sh:/p.sh:ro" --entrypoint sh curlimages/curl:8.23.0 /p.sh
 
   e2e:
     name: E2E (Playwright — prod-like jar)

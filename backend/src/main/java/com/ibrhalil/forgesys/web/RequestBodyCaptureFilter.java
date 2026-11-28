@@ -20,6 +20,7 @@ import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -43,7 +44,7 @@ public class RequestBodyCaptureFilter extends OncePerRequestFilter {
             @Value("${forgesys.audit.mask-patterns:password,token,secret,credential,authorization,apiKey,accessKey,clientSecret}") List<String> maskPatterns,
             @Value("${forgesys.audit.high-risk-paths:/api/v1/users/**,/api/v1/roles/**,/api/v1/groups/**,/api/v1/permissions/**,/api/v1/platform/**,/api/v1/modules/**,/api/v1/custom-apps/**}") List<String> highRiskPaths) {
         this.maskPatterns = maskPatterns.stream()
-                .map(String::toLowerCase)
+                .map(pattern -> pattern.toLowerCase(Locale.ROOT))
                 .collect(Collectors.toSet());
         this.highRiskPaths = highRiskPaths != null ? highRiskPaths : Collections.emptyList();
     }
@@ -102,7 +103,8 @@ public class RequestBodyCaptureFilter extends OncePerRequestFilter {
         }
         java.util.List<String> keysToMask = new java.util.ArrayList<>();
         for (java.util.Map.Entry<String, Object> entry : map.entrySet()) {
-            String key = entry.getKey().toLowerCase();
+            // Locale.ROOT: on a tr-TR JVM "AUTHORIZATION" would lower to "authorızatıon" and escape masking.
+            String key = entry.getKey().toLowerCase(Locale.ROOT);
             boolean shouldMask = maskPatterns.stream().anyMatch(pattern -> key.contains(pattern));
             if (shouldMask) {
                 keysToMask.add(entry.getKey());

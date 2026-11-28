@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -85,6 +86,20 @@ class RequestBodyMaskingTest {
         String input = "";
         String masked = invokeMasking(input);
         assertThat(masked).isEqualTo("[MASKING_FAILED]");
+    }
+
+    @Test
+    void masksUpperCaseKeysUnderTurkishLocale() throws Exception {
+        // Security regression: on a tr-TR JVM "AUTHORIZATION".toLowerCase() is "authorızatıon"
+        // (dotless ı) — the key would escape the "authorization" pattern and be logged in clear.
+        Locale previous = Locale.getDefault();
+        Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+        try {
+            String masked = invokeMasking("{\"AUTHORIZATION\":\"Bearer abc\",\"API_KEY_ID\":\"x\"}");
+            assertThat(masked).contains("\"AUTHORIZATION\":\"[REDACTED]\"");
+        } finally {
+            Locale.setDefault(previous);
+        }
     }
 
     private String invokeMasking(String jsonBody) throws Exception {

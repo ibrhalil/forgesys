@@ -1,6 +1,5 @@
 package com.ibrhalil.forgesys.config;
 
-import com.ibrhalil.forgesys.common.tenant.TenantContext;
 import com.ibrhalil.forgesys.entity.Permission;
 import com.ibrhalil.forgesys.entity.Role;
 import com.ibrhalil.forgesys.entity.User;
@@ -8,6 +7,7 @@ import com.ibrhalil.forgesys.persistence.repository.CompanyRepository;
 import com.ibrhalil.forgesys.persistence.repository.PermissionRepository;
 import com.ibrhalil.forgesys.persistence.repository.RoleRepository;
 import com.ibrhalil.forgesys.persistence.repository.UserRepository;
+import com.ibrhalil.forgesys.tenant.TenantContextExecutor;
 import com.ibrhalil.forgesys.tenant.TenantStartupStatus;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -58,19 +58,16 @@ public class RbacSeeder implements ApplicationRunner {
                 continue;
             }
             try {
-                TenantContext.setCurrentTenant(schemaName);
-                self.getObject().seedForCurrentTenant();
+                TenantContextExecutor.inTenantContext(schemaName, () -> self.getObject().seedForCurrentTenant());
             } catch (Exception e) {
                 log.error("Failed to seed RBAC for tenant schema: {}", schemaName, e);
                 startupStatus.recordFailure(TenantStartupStatus.Step.RBAC_SEED, schemaName);
-            } finally {
-                TenantContext.clear();
             }
         }
         startupStatus.logSummary(TenantStartupStatus.Step.RBAC_SEED, tenants.size());
     }
 
-    /** Ensures catalog + Admin role in the CURRENT tenant context; caller sets/clears {@link TenantContext}. */
+    /** Ensures catalog + Admin role in the CURRENT tenant context; the caller opens it via {@code TenantContextExecutor}. */
     @Transactional
     public void seedForCurrentTenant() {
         ensurePermissions();

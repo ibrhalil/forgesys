@@ -9,7 +9,6 @@
 ## Kalan işler
 
 ### Ertelenen teknik işler (tek tek, onayla — plan: [`plans/prod-ready.md`](plans/prod-ready.md) Faz D)
-- [ ] TypeScript 7 · Java 25 (bilinçli ertelendi; yeniden değerlendirilecek)
 - [ ] Koşullu: büyük dosya bölme (`UserService`, `DataTable`) ilgili özellik işiyle; kalan 7 `set-state-in-effect` uyarısı
 
 ### Built-in modüller
@@ -38,4 +37,4 @@
 
 ## Bilinçli ertelenen / iptal (tekrar tartışılmaz)
 
-MapStruct (manuel `toResponse`) · `t_sessions_log` (K-28) · `PermissionCacheService` (yetkiler JWT'de) · `PasswordEncodingListener` · TaskDecorator (RISK-10 — ilk `@Async` tüketiciyle) · OAuth2 sosyal giriş / WebSocket-SSE / S3-MinIO / LDAP-SSO / mikroservis · FORMULA property tipi (K-15) · sürükle-bırak + ifade editörü (K-42) · ABAC görünürlük + WYSIWYG + tsvector arama (K-44) · dashboard / stat kartları (K-54 amend 2)
+MapStruct (manuel `toResponse`) · `t_sessions_log` (K-28) · `PermissionCacheService` (yetkiler JWT'de) · `PasswordEncodingListener` · TaskDecorator (RISK-10 — ilk `@Async` tüketiciyle) · OAuth2 sosyal giriş / WebSocket-SSE / S3-MinIO / LDAP-SSO / mikroservis · FORMULA property tipi (K-15) · sürükle-bırak + ifade editörü (K-42) · ABAC görünürlük + WYSIWYG + tsvector arama (K-44) · dashboard / stat kartları (K-54 amend 2) · TypeScript 7 / Java 25 geçişi (2026-11-29 kararı: çok daha sonra)

@@ -24,6 +24,8 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 
+import java.util.Locale;
+
 @Component
 public class TenantFilter extends OncePerRequestFilter {
 
@@ -97,7 +99,7 @@ public class TenantFilter extends OncePerRequestFilter {
         if (host == null || host.isBlank()) {
             return null;
         }
-        String hostname = host.split(":")[0].toLowerCase();
+        String hostname = host.split(":")[0].toLowerCase(Locale.ROOT);
         if ("localhost".equals(baseDomain) && hostname.endsWith(".localhost")) {
             return hostname.substring(0, hostname.length() - ".localhost".length());
         }

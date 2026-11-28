@@ -38,7 +38,7 @@ Endpoint inventory (paths/permissions/behavior): [docs/reference/endpoints.md](.
 - Privilege-change session revoke (`SessionRevocationService`, Faz 1): role/permission/group mutations bulk-stamp `tokenInvalidBefore` + drop refresh tokens for affected users; revoke targets resolved BEFORE soft-delete (the soft-delete filter would hide them). All-permissions rename/create also revokes flag holders.
 - `CustomAppRecordSearchExecutor` JSONB search is **PostgreSQL-only** (gated IT; never executes on H2). User input never becomes SQL text — clauses pre-validated against the app's property set.
 - Platform code must NOT use the tenant `@AuditLog` aspect — `PlatformAuditService` writes `public.t_platform_audit_logs` directly (REQUIRES_NEW, best-effort).
-- Turkish-locale dev machines: surefire pins `argLine=-Duser.language=en` (likeIgnoreCase determinism, see `FilterSpecifications`).
+- **Turkish locale:** never call `toLowerCase()`/`toUpperCase()` without `Locale.ROOT` (tr-TR turns `I` into `ı` — broke secret masking, RISK-39); `SourceRulesTest` fails the build on it, and on direct `TenantContext` writes outside `TenantFilter`/`TenantContextExecutor`. Surefire pins an English JVM locale (likeIgnoreCase determinism), so locale bugs need explicit `tr-TR` tests.
 
 ## Configuration
 

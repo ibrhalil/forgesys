@@ -49,8 +49,16 @@ one at a time.
 - [x] Architecture records (2026-11-29): RISK-37 (startup tenant passes — measured 104 tenants → 4.9 s startup, ≈10 ms/schema idle; triggers for a one-shot `migrate` service; follow-up drift metric → ROADMAP), K-36 amend + frozen #15 (committed migrations immutable from the first prod deploy), RISK-38 (session-level `search_path` → only session-mode poolers). persistence/AGENTS carries both rules
 - [x] Request-log indexes (user chose option A, 2026-11-29): tenant `V7__drop_unused_request_log_indexes` drops `path` (filter is lower()+CONTAINS → B-tree unusable) and `status` (low cardinality); entity `@Index` list aligned; persistence/AGENTS next tenant = V8. Verify: dev DB 106 tenant schemas → all at V7, 0 dropped indexes left, 318 kept; gated ITs 20/20 (fresh tenants v7); backend 821 ✓. Side finding → RISK-37 (traffic served while startup migrations run)
 - [x] RISK-37 follow-up (user chose, 2026-11-29): `tenant/TenantStartupStatus` + per-step gauge `forgesys.tenants.startup.failed` + one-line summaries in all 3 runners; readiness gate (prod readiness group `readinessState,db,redis`; compose + Dockerfile healthcheck + Traefik health check on `/actuator/health/readiness`). Verify: `StartupReadinessTest`, runner tests assert recorded failures, `TenantStartupFailureMetricTest`, backend 823 ✓; prod stack: gateway 502→503→200 during app start, metric exported, HTTPS e2e 5/5
-- [ ] TypeScript 7 / Java 25 — re-ask
+- [x] TypeScript 7 / Java 25 — user decision 2026-11-29: postponed far out (ROADMAP "bilinçli ertelenen")
 - [ ] Conditional: large-file splits, remaining 7 lint warnings
+
+### Phase E — Loose ends (user: "solve all four, best practice", 2026-11-29)
+- [x] E1 `RbacSeeder` hand-rolled `TenantContext` set/clear → `TenantContextExecutor` (backend/AGENTS rule; `clear()` dropped the previous context instead of restoring it)
+- [x] E2 Prometheus + Alertmanager in the prod stack: scrape app:8081, rules (app down, tenant startup failures, 5xx rate), e-mail via existing SMTP to ALERT_EMAIL; internal-only (127.0.0.1 ports for SSH tunnels); promtool/amtool checks in CI; e2e proof: broken tenant → alert mail
+- [x] E3 Let's Encrypt/Cloudflare: real issuance needs the real domain + token (deploy). Close the likely failure mode now: Cloudflare token/zone preflight before the gateway starts (fails `up` with a clear message); staging-first guidance
+- [x] E4 `CustomAppRecordSearchExecutor` unchecked compiler warning
+
+- Phase E results: E1 also covered `TenantProvisioningService` (2 sites) + `SourceRulesTest` fitness rule (negative-controlled); gated ITs 20/20. E4 also removed Jackson 3 `isTextual()` deprecations (8 sites) → compiler fully clean. E3 preflight tested against the real Cloudflare API (invalid token → clear stop; localhost → skip). E2 proven end to end: broken tenant → `[FIRING:1] ForgeSysTenantStartupFailed` mail in 73 s; alert rules unit-tested (incl. negative control). **Side finding RISK-39** (security): Turkish-locale `toLowerCase()` let `AUTHORIZATION` escape body masking — fixed (Locale.ROOT ×4) + build rule + tr-TR regression tests. Backend 827 ✓, e2e 5/5 ✓.
 
 ## Decisions (user, 2026-11-28)
 - **G1 — gateway: Traefik** (in compose; supersedes the K-18/K-33 Nginx plan)
@@ -72,3 +80,5 @@ one at a time.
 - 2026-11-29 — Phase D item 1 (architecture records) done; docs only.
 - 2026-11-29 — Phase D item 2 (request-log indexes, V7) done. Measurement exposed RISK-37 nuance: runners run after Tomcat starts accepting traffic. Next: RISK-37 follow-up (user chose: tenant schema drift indicator).
 - 2026-11-29 — Phase D item 3 (RISK-37 visibility + readiness traffic gate) done. Remaining Phase D: TS 7 / Java 25 (re-ask), conditional items.
+- 2026-11-29 — TS 7 / Java 25 postponed by user. Only conditional items remain → epic ready to close.
+- 2026-11-29 — Phase E DONE (E1–E4 + RISK-39). K-63 recorded. Epic ready to close.
