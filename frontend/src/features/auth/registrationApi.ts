@@ -1,5 +1,6 @@
 import { api } from '../../lib/api';
 import type {
+  PublicConfig,
   RegisterRequest,
   RegisterResponse,
   SuggestSubdomainRequest,
@@ -18,4 +19,6 @@ export const registrationApi = {
 
   suggestSubdomain: (data: SuggestSubdomainRequest) =>
     api.post<SuggestSubdomainResponse>('/api/v1/auth/company/suggest-subdomain', data),
+
+  publicConfig: () => api.get<PublicConfig>('/api/v1/auth/company/public-config'),
 };

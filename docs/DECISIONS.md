@@ -66,7 +66,7 @@ Standart haline gelmiş kararlar. Yeni gereksinim bunlardan biriyle çelişirse 
 **Nginx ertelendi**
 - **Bağlam:** Orijinal plan Faz 1.5'te 3-container separation + Nginx; kullanıcı tam RBAC platformunu önceliklendirdi.
 - **Karar:** Faz 1.5 Faz 2 sonrasına ertelendi; K-33 ile uygulama **proje %90 tamamlanana kadar** uzatıldı. Vite proxy dev'i karşılıyor; prod tek app container.
-- **Durum:** Uygulandı (erteleme).
+- **Durum:** Yerine geçildi → [K-62](#k-62) (Traefik, 2026-11-28).
 
 ### K-19
 **3 Katmanlı Log**
@@ -148,7 +148,7 @@ Standart haline gelmiş kararlar. Yeni gereksinim bunlardan biriyle çelişirse 
 **Nginx Gateway Topology**
 - **Bağlam:** VPS'te shared Nginx gateway (ayrı repo) birden fazla projeyi host edecek; ForgeSys `*.forgesys.app` wildcard TLS gerektiriyor; managed CDN (Cloudflare vb.) kullanılmayacak.
 - **Karar (uygulama %90 sonrası):** Shared gateway ayrı repo + external Docker network (`gateway-net`); her proje `ports:` → `expose:` + sabit container name. Wildcard Let's Encrypt **DNS-01** (HTTP-01 wildcard desteklemez; certbot DNS plugin — sağlayıcı açık uç). Route: Host header korunur (`TenantFilter` subdomain çözer); `/actuator/health` allow; `limit_req` app-level rate limit ile birlikte. Security headers Nginx'te (CSP backend'te — duplicate yok); HTTP→HTTPS redirect + HSTS.
-- **Durum:** PLANLANDI. Açık uçlar (uygulama anında): DNS sağlayıcı/plugin, `nginx-gateway/` repo, `infra/nginx/` şablonları, cert renewal reload hook. `%90` ölçütü: Faz 2+3+4 ana akışları (Faz 5/6 bekleyebilir).
+- **Durum:** İPTAL — yerine geçildi → [K-62](#k-62) (Traefik in-compose, Cloudflare DNS-01; 2026-11-28). Wildcard DNS-01 gerekçesi K-62'de korunur.
 
 ### K-34
 **Redis Refresh Token + Rotation + Reuse Detection**
@@ -360,6 +360,17 @@ Standart haline gelmiş kararlar. Yeni gereksinim bunlardan biriyle çelişirse 
 - **Doğrulama:** 6 gated IT (gerçek PG + Redis) bayraksız 20/20 yeşil; negatif kontrol — `SavedView`'den anotasyon kaldırılınca `SavedViewIT` tam olarak `column "state" is of type jsonb but expression is of type character varying` ile kırılıyor (testler bağlamayı gerçekten kapsıyor). Hibernate 7.4 Jackson 3 format mapper'ını (`Jackson3JsonFormatMapper`) kendisi buluyor.
 - **Kural:** Yeni JSONB alanı = `String` + `columnDefinition = "jsonb"` + `@JdbcTypeCode(SqlTypes.JSON)` (üçü birlikte).
 - **Durum:** UYGULANDI (2026-11-28).
+
+### K-62
+**Gateway = Traefik (compose içinde), wildcard TLS Cloudflare DNS-01; uygulama yalnız gateway arkasında**
+- **Bağlam:** Prod compose uygulamayı düz HTTP `8080`'den yayınlıyordu, cookie'ler `Secure` (RISK-24) → HTTPS olmadan login yok; TLS hiçbir yerde sonlanmıyordu (K-18/K-33 Nginx planı ertelenmişti). Ek güvenlik bulgusu: `RequestMetadataFilter` `X-Forwarded-For`'un ilk değerine koşulsuz güveniyor; uygulama doğrudan yayınlanınca istek başına sahte IP ile IP rate-limit'i atlanabilir ve audit IP'leri sahtelenebilirdi. Sıkıştırma/cache/rate-limit uygulamada olduğundan (update-optimize 2.5a) gateway'in tek zorunlu işi TLS + HTTP→HTTPS yönlendirmesi.
+- **Karar:** (1) **Traefik** (sabit sürüm) prod compose'un parçası; yalnız o `80/443` yayınlar, uygulama yayınlanmaz. (2) Wildcard `BASE_DOMAIN` + `*.BASE_DOMAIN` sertifikası Let's Encrypt **DNS-01** ile (HTTP-01 wildcard vermez) — sağlayıcı **Cloudflare** (`CF_DNS_API_TOKEN`; Cloudflare yalnız DNS, proxy değil). (3) **File provider** (statik router → `app:8080`) — Docker soketi mount edilmez. (4) Traefik güvenilmeyen `X-Forwarded-*`'ı silip gerçeğini yazar; uygulama `server.request.header.forwarded.strategy=web-server` (Tomcat RemoteIpValve) ile istemci IP'sini ve `https` şemasını okur → IP spoof kapanır, `isSecure()` doğru (HSTS gerçekten gönderilir). (5) Nginx/certbot/reload-hook yolu (K-33) iptal: Traefik sertifikayı kendisi alır/yeniler.
+- **Alternatifler:** Caddy (wildcard DNS-01 için eklentili özel imaj gerekir; tenant başına on-demand sertifika Let's Encrypt haftalık limitine takılabilir), Nginx (en çok parça), harici LB/Cloudflare proxy (ücretsiz plan iki seviyeli wildcard'ı kapsamaz).
+- **Kullanıcı kararları:** Traefik; DNS Cloudflare; imaj sunucuda build edilir (GHCR pull değil).
+- **Sınır:** Aynı sunucuda başka projeler 80/443 isterse Traefik kendi compose'una alınıp paylaşılır (o zaman Docker provider + external network) — bugün tek proje varsayımı.
+- **Ek bulgu + düzeltme (prod doğrulamasında):** Doğrulama sayfasının "Sign in as admin" butonu ve ana domain login'i tenant'ı `X-Tenant-ID` ile gönderiyordu (backend bunu yalnız dev'de kabul eder) → prod'da yeni şirketin admin'i giriş yapamıyordu; frontend ayrıca 3+ etiketli her host'un ilk etiketini tenant sanıyordu (`app.example.com` → "app"). Çözüm: public `GET /api/v1/auth/company/public-config` (`{baseDomain}`); login yanlış host'taysa `https://<tenant>.<baseDomain>/login?email=` adresine yönlendirir, verify sayfası doğrudan tenant login'ine gider, `tenantStore` yalnız `.localhost` sezgisini tutar.
+- **Tek config:** operatör yalnız `.env`'deki 5 zorunlu alanı doldurur (domain, ACME e-postası, Cloudflare token, platform admin e-postası, SMTP); eksik alan `up`'ı adını yazarak durdurur. DB şifresi, pepper, JWT RSA çifti ve ilk platform admin şifresi `secrets-init` ile ilk açılışta `infra/secrets/`'a üretilir (asla üzerine yazılmaz/loglanmaz; uygulama Spring `configtree`, Postgres `POSTGRES_PASSWORD_FILE` ile okur). CI `compose` job'u: zorunlu alanlarla render + `secrets-init` idempotent.
+- **Durum:** UYGULANDI (2026-11-29). Doğrulama: izole kopyada `up -d --build` tek komut → 6 servis sağlıklı; HTTPS üzerinden e2e 5/5; loglarda gizli değer yok; kalıcı JWT anahtarı; 301 → https; HSTS gönderiliyor; 8080 kapalı; sahte `X-Forwarded-For: 6.6.6.6` kaydedilmedi (gerçek IP yazıldı); yeniden deploy mevcut secrets'ı korudu. Gerçek Let's Encrypt (Cloudflare token + domain) ilk prod deploy'unda `ACME_CA_SERVER` staging ile denenmeli.
 
 ---
 

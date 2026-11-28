@@ -59,7 +59,8 @@ FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 
 # Create a non-root system user for security
-RUN addgroup -S systemgroup && adduser -S systemuser -G systemgroup
+# Fixed UID/GID 10001: infra/secrets (secrets-init) and infra/logs (data-init) are chowned to it.
+RUN addgroup -S -g 10001 systemgroup && adduser -S -u 10001 -G systemgroup systemuser
 USER systemuser
 
 # Copy extracted layers — each COPY creates a separate Docker layer

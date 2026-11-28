@@ -1,0 +1,69 @@
+# Plan: prod-ready — one-command prod stack, docs cleanup, deferred items
+
+## Goal
+
+`docker compose -f docker-compose-prod.yml up -d` brings up the WHOLE system (TLS gateway,
+app, PostgreSQL, Redis) on a fresh host with every operator input in ONE commented config
+file — no separate DevOps install guide. Then tidy `docs/`, then work the deferred items
+one at a time.
+
+## Findings (2026-11-28, develop @ e6ba9a9)
+
+| # | Finding | Evidence |
+|---|---|---|
+| P1 | Prod stack cannot start: no RSA key source | `RsaKeys` fail-fast in prod (RISK-23); `.env.example` + compose carry no `jwt.rsa.*` |
+| P2 | No platform admin in prod | `PlatformAdminBootstrapProperties.enabled` defaults false; no `FORGESYS_BOOTSTRAP_PLATFORM_ADMIN_*` in env/compose |
+| P3 | Wrong links / tenant resolution in prod | `BASE_DOMAIN`, `APP_BASE_URL` commented out → `localhost` / `http://localhost:3000` |
+| P4 | No TLS, yet cookies are `Secure` | app publishes plain `8080`; `infra/ssl` mounted but unused; K-33 deferred |
+| P5 | Same DB credentials entered twice | `POSTGRES_*` vs `SPRING_DATASOURCE_*` must match by hand |
+| P6 | Compose re-adds the removed dialect | `SPRING_JPA_DATABASE_PLATFORM=…PostgreSQLDialect` (HHH90000025, removed in update-optimize) |
+| P7 | Server builds from source | `app.build:` while CI already publishes `ghcr.io/…:{edge,latest,sha-*}` |
+| P8 | Client IP spoofable (security) | `RequestMetadataFilter` trusts the first `X-Forwarded-For` token unconditionally while compose publishes the app directly → fake IP per request bypasses the IP rate limit + forges audit IPs. Fix: only the gateway is published (Traefik replaces untrusted `X-Forwarded-*`), Tomcat `server.request.header.forwarded.strategy=web-server` (also makes `isSecure()` true → HSTS actually sent) |
+| P9 | Bare-domain login broken in prod (found by the HTTPS prod-stack e2e) | verify page "Sign in as admin" + bare `/login` send the tenant as `X-Tenant-ID`, which `TenantFilter` honours in **dev only** → admin of a freshly verified company cannot sign in; dev e2e can't see it. Also `tenantStore` treats the first label of any 3+-label host as a tenant → `BASE_DOMAIN=app.example.com` is misread as tenant `app` |
+| D1 | `frontend/README.md` = untouched Vite template | file head |
+| D2 | Stale refs | notes/backend-security-config (`SystemAdminBootstrap`, K-24 removed), ARCHITECTURE (`t_refresh_tokens`, `V4__`), README (`V1.1`) |
+| D3 | README duplicates reference docs | 64-line endpoint list (= `docs/reference/endpoints.md`), 37-line directory tree (derive-from-code rule) |
+
+## Phases
+
+### Phase A — Gateway decision — DONE 2026-11-28
+- [x] K-62 recorded (Traefik in compose, Cloudflare DNS-01, file provider, app behind gateway only, forwarded-header strategy); K-18 → superseded, K-33 → İPTAL
+
+### Phase B — Single-config prod stack — DONE 2026-11-29
+- [x] `secrets-init` one-shot: generates RSA key pair, password pepper, DB password into a named volume on FIRST run only (never overwrites) — operator never handles them
+- [x] App reads generated secrets via Spring `configtree` (file name = property name); Postgres via `POSTGRES_PASSWORD_FILE` — P1, P5
+- [x] `.env.example` → the only operator doc: required vars fail fast via `${VAR:?message}` (domain, ACME email, DNS token, SMTP, platform admin email) — P2, P3
+- [x] Gateway service (per K-62): HTTPS + HTTP→HTTPS redirect + wildcard cert for `*.BASE_DOMAIN` — P4
+- [x] App: not published (gateway only, P8) + forwarded-header strategy; drop the dialect env — P6
+- [x] P9: public `GET /api/v1/auth/company/public-config` → `{baseDomain}`; login on a non-tenant host redirects to `https://<tenant>.<baseDomain>/login?email=`; verify page links straight to the tenant login; host→tenant detection uses `baseDomain`
+- [x] CI `compose` job: render with the REQUIRED block only + `secrets-init` idempotency (path filter now covers `.env.example`, `infra/gateway/`, `infra/secrets-init/`)
+- Verify ✓: isolated copy, one `up -d --build` → 6 services healthy; HTTPS e2e 5/5; no secret in logs; persistent JWT keys; 301→https; HSTS; 8080 closed; spoofed XFF ignored; redeploy kept secrets; `mvn clean install` 821 ✓; dev e2e 5/5 ✓. Real Let's Encrypt needs the real domain + token (first deploy: staging CA)
+
+### Phase C — Docs cleanup (D1–D3)
+- [ ] Replace `frontend/README.md` with a 5-line pointer; remove stale refs (D2)
+- [ ] README: endpoint list + directory tree → pointers; add "Production" = 3 commands pointing at `.env.example`
+- [ ] ARCHITECTURE: deployment topology (gateway) section; ROADMAP: reflect update-optimize + this epic
+- [ ] Delete `docs/plans/update-optimize.md` (its records already graduated to DECISIONS)
+
+### Phase D — Deferred items, one at a time (each its own step + user OK)
+- [ ] Architecture records: startup O(tenants) threshold → migration job; K-36 "no squash after first prod tenant"; RISK: `search_path` vs PgBouncer transaction pooling
+- [ ] Request-log index review (needs a tenant migration — ask first, RISK-16)
+- [ ] TypeScript 7 / Java 25 — re-ask
+- [ ] Conditional: large-file splits, remaining 7 lint warnings
+
+## Decisions (user, 2026-11-28)
+- **G1 — gateway: Traefik** (in compose; supersedes the K-18/K-33 Nginx plan)
+- **G2 — DNS: Cloudflare** — wildcard `*.BASE_DOMAIN` via ACME DNS-01 (`CF_DNS_API_TOKEN`)
+- **G3 — image: build on server** (keep `build:`; P7 dropped)
+
+## Claims
+| Phase | Owner | Status |
+|---|---|---|
+| — | — | — |
+
+## Status log
+- 2026-11-28 — Plan created from analysis; no code changed.
+- 2026-11-28 — G1–G3 decided (Traefik / Cloudflare / build on server). Phase A done (K-62). Security finding P8 (XFF spoofing) folded into Phase B.
+- 2026-11-28 — Phase B: secrets-init, configtree, gateway, single .env done; prod stack verified locally over HTTPS (no secret in logs, persistent JWT keys, admin bootstrap, 301→https, HSTS sent, 8080 closed). e2e 4/5: signup exposed P9 (prod-only login bug) — fixing next.
+- 2026-11-28 — P9 fix implemented: public-config endpoint (+AuthCompanyControllerTest), lib/tenantHost, LoginPage redirect to tenant subdomain, VerifyTenantPage direct tenant link, tenantStore 3-label heuristic removed. Frontend 418/418. NEXT: rebuild the scratch prod stack copy, re-run the HTTPS e2e (expect 5/5), then full `mvn clean install`; then Phase C (docs) and D (deferred). Uncommitted. Session stopped at usage limit.
+- 2026-11-29 — Phase B DONE (P9 verified on the HTTPS prod stack, 5/5). K-62 → UYGULANDI. Next: Phase C (docs).

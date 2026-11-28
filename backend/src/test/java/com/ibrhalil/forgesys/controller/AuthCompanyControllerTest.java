@@ -6,6 +6,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -59,6 +60,14 @@ class AuthCompanyControllerTest extends AbstractRbacWebTest {
                                 {"companyName":"Acme"}"""))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("validation_error"));
+    }
+
+    @Test
+    void publicConfigExposesBaseDomainWithoutAuth() throws Exception {
+        // K-62: the SPA builds <tenant>.<baseDomain> login URLs from this (no cookie sent).
+        mockMvc.perform(get("/api/v1/auth/company/public-config"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.baseDomain").value("localhost"));
     }
 
     @Test
