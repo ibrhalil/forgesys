@@ -39,11 +39,11 @@ one at a time.
 - [x] CI `compose` job: render with the REQUIRED block only + `secrets-init` idempotency (path filter now covers `.env.example`, `infra/gateway/`, `infra/secrets-init/`)
 - Verify ✓: isolated copy, one `up -d --build` → 6 services healthy; HTTPS e2e 5/5; no secret in logs; persistent JWT keys; 301→https; HSTS; 8080 closed; spoofed XFF ignored; redeploy kept secrets; `mvn clean install` 821 ✓; dev e2e 5/5 ✓. Real Let's Encrypt needs the real domain + token (first deploy: staging CA)
 
-### Phase C — Docs cleanup (D1–D3)
-- [ ] Replace `frontend/README.md` with a 5-line pointer; remove stale refs (D2)
-- [ ] README: endpoint list + directory tree → pointers; add "Production" = 3 commands pointing at `.env.example`
-- [ ] ARCHITECTURE: deployment topology (gateway) section; ROADMAP: reflect update-optimize + this epic
-- [ ] Delete `docs/plans/update-optimize.md` (its records already graduated to DECISIONS)
+### Phase C — Docs cleanup (D1–D3) — DONE 2026-11-29
+- [x] `frontend/README.md` → 5-line pointer; stale refs removed (D2: notes `SystemAdminBootstrap`/`UserDirectoryView`/`VerificationSender`, ARCHITECTURE `t_refresh_tokens`/`V4__`/Nginx/PG16, README `V1.1`)
+- [x] README 419 → ~120 lines: endpoint list + directory tree + generic Maven tutorial + false "mock fallback" claims removed; Production = `.env.example` + one command
+- [x] ARCHITECTURE 387 → 321: prod topology (Traefik/secrets-init), single-tenant schema diagram, migration table → pointer, config section trimmed to facts; ROADMAP rewritten (remaining work only); MAIL_RUNBOOK prod section; infra/README rewritten; `infra/ssl` removed; DECISIONS: superseded entries (K-18/20/24/33) → one-liners, research/implementation logs + test-count Durum logs removed, dead plan link removed (74 IDs kept)
+- [x] `docs/plans/update-optimize.md` deleted
 
 ### Phase D — Deferred items, one at a time (each its own step + user OK)
 - [ ] Architecture records: startup O(tenants) threshold → migration job; K-36 "no squash after first prod tenant"; RISK: `search_path` vs PgBouncer transaction pooling
@@ -67,3 +67,4 @@ one at a time.
 - 2026-11-28 — Phase B: secrets-init, configtree, gateway, single .env done; prod stack verified locally over HTTPS (no secret in logs, persistent JWT keys, admin bootstrap, 301→https, HSTS sent, 8080 closed). e2e 4/5: signup exposed P9 (prod-only login bug) — fixing next.
 - 2026-11-28 — P9 fix implemented: public-config endpoint (+AuthCompanyControllerTest), lib/tenantHost, LoginPage redirect to tenant subdomain, VerifyTenantPage direct tenant link, tenantStore 3-label heuristic removed. Frontend 418/418. NEXT: rebuild the scratch prod stack copy, re-run the HTTPS e2e (expect 5/5), then full `mvn clean install`; then Phase C (docs) and D (deferred). Uncommitted. Session stopped at usage limit.
 - 2026-11-29 — Phase B DONE (P9 verified on the HTTPS prod stack, 5/5). K-62 → UYGULANDI. Next: Phase C (docs).
+- 2026-11-29 — Phase C DONE: docs cleaned; link/anchor check over all tracked .md = 0 broken. Next: Phase D (deferred items, one at a time with user OK). Note: ROADMAP links this plan — repoint when the plan is deleted.

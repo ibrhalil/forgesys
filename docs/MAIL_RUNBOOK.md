@@ -1,8 +1,7 @@
 # Mail Runbook — Kendi VPS'inde Giden Mail (K-53)
 
-> Test aşaması senaryosu: ForgeSys bir süre **mevcut domain'in bir subdomain'i** altında
-> çalışacak (ör. `app.example.com`), mail de **aynı domain'in başka bir VPS'indeki**
-> kendi mail sunucunuzdan gidecek. Yönetilen sağlayıcı (Brevo vb.) alternatifi sonda.
+> Senaryo: ForgeSys bir domain'in altında çalışır (ör. `BASE_DOMAIN=app.example.com`), mail
+> kendi mail sunucunuzdan ya da yönetilen bir sağlayıcıdan (Brevo vb., §5) gider.
 
 ## 0. Ön kontroller
 
@@ -71,28 +70,18 @@ UI: http://localhost:8025).
 
 ### Prod deploy'da (docker-compose-prod)
 
-Sunucudaki `.env`:
+Sunucudaki `.env` (REQUIRED bloğundaki mail alanları + isteğe bağlı olanlar):
 
 ```env
 MAIL_HOST=mg.example.com
-MAIL_PORT=587
 MAIL_USERNAME=forgesys
 MAIL_PASSWORD=****
-MAIL_FROM=ForgeSys <no-reply@mg.example.com>
-MAIL_SMTP_AUTH=true
-MAIL_SMTP_STARTTLS=true
-
-# App-as-subdomain (test dönemi):
-BASE_DOMAIN=app.example.com
-APP_BASE_URL=https://app.example.com
+# MAIL_FROM=ForgeSys <no-reply@mg.example.com>   # default: no-reply@<BASE_DOMAIN>
 ```
 
-- `BASE_DOMAIN` → `TenantFilter` tenant subdomain'lerini `acme.app.example.com` biçiminde çözer.
-- `APP_BASE_URL` → mail linkleri `https://acme.app.example.com/verify-email?token=...` üretir.
-- **Wildcard DNS**: `*.app.example.com` → app sunucusu. **Wildcard TLS** (K-33 Nginx
-  gateway + wildcard sertifika) deploy edene kadar tarayıcıda sertifika uyarısı normaldir;
-  API/mail akışı TLS sonlandırması gateway'e gelinceye kadar bu şekilde kalır.
-- Boş `MAIL_HOST` ile app **bilinçli olarak açılmaz** (fail-fast — sessiz mail kaybı yok).
+- Mail linkleri `https://<tenant>.<BASE_DOMAIN>/...` olarak `BASE_DOMAIN`'den türetilir (ayrı `APP_BASE_URL` girilmez); TLS'i Traefik verir ([K-62](DECISIONS.md#k-62)).
+- `MAIL_FROM` SPF/DKIM doğrulanmış domain'le aynı olmalı (yukarıdaki tablo).
+- Boş `MAIL_HOST` ile `docker compose up` **bilinçli olarak durur** (sessiz mail kaybı yok).
 
 ## 5. Alternatif: yönetilen sağlayıcı (daha az iş, daha iyi ilk deliverability)
 

@@ -92,10 +92,6 @@ infra/data/redis/*
 infra/logs/*
 !infra/logs/.gitkeep
 
-# TLS material — secrets, never committed (matches AGENTS.md rule)
-infra/ssl/*
-!infra/ssl/.gitkeep
-
 # K-62 generated prod secrets (secrets-init) + Traefik ACME certificate store.
 infra/secrets/
 infra/data/traefik/

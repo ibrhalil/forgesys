@@ -27,10 +27,9 @@
 **/out/
 backend/src/main/resources/static/
 
-# Runtime data — DB volumes, logs, ssl material
+# Runtime data — DB volumes, logs, generated secrets
 infra/data/
 infra/logs/
-infra/ssl/
 infra/secrets/
 
 # Externalized prod config — may contain secrets

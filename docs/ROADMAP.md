@@ -1,65 +1,43 @@
 # Yol Haritası (Roadmap)
 
-> **Kalan işler** planı. Tamamlanan epiklerin özeti aşağıdaki tabloda; karar/kayıt detayları [DECISIONS.md](DECISIONS.md)'de, güncel sistem [ARCHITECTURE.md](ARCHITECTURE.md)'de. Ticket numarası tablosu YOK — geliştirici kendi `SF-NN` tag'ini verir (branch/commit), bu dosyaya bağımlı değil.
+> Yalnız **kalan işler**. Mevcut sistem: [ARCHITECTURE.md](ARCHITECTURE.md) · kararlar ve gerekçeleri: [DECISIONS.md](DECISIONS.md) · aktif epik planları: [`plans/`](plans/). Ticket numarası yok — geliştirici kendi `SF-NN` etiketini verir.
 
-## Mevcut Durum
+## Mevcut durum (2026-11-29)
 
-Platform çekirdeği kullanımda: schema-per-tenant multi-tenancy, iki fazlı tenant signup, auth (RS256 JWT cookie + Redis refresh rotasyon/reuse detection), tam RBAC (rol kalıtımı + `all_permissions` + last-admin guard + privilege-change session revoke), audit/login/request log (append-only + `@AuditLog` AOP + delta), modül & plan sistemi (registry kodda), üç modül aktif ve **tipli proje konteynerine** çapalı (**pm** TASKS, **apps** APPS koleksiyonu, **notes** NOTES — K-45), admin console (permission-gated), Prometheus metrics (prod ayrı management portu), CI (backend + frontend + gated gerçek PG/Redis IT) + GHCR publish (deploy manuel), kullanıcı lifecycle: SMTP mail kanalı + opsiyonel email doğrulama + self-service password reset (K-48; tokenlar hash-at-rest — RISK-30 kapandı).
+Çekirdek tamam ve prod'a hazır: schema-per-tenant, iki fazlı şirket kaydı, JWT + Redis refresh auth, RBAC, audit/login/request log (90 gün saklama), plan/modül sistemi, Projects & Tasks + Notes + Custom App Builder, platform konsolu + servis hesapları, kullanıcı yaşam döngüsü (mail), E2E, tek-config prod stack (Traefik TLS, [K-62](DECISIONS.md#k-62)), açık/koyu tema ve mobil tablolar ([K-54](DECISIONS.md#k-54)). Spring Boot 4.2, Vitest 5, commit'lenmiş npm lock + Dependabot ([K-60](DECISIONS.md#k-60)).
 
-## Tamamlanan Epikler (özet)
+## Kalan işler
 
-| Alan | Kapsam | Kayıt |
-|---|---|---|
-| Faz 1-2 — altyapı + auth/RBAC | multi-tenancy + Flyway, security, JWT, RBAC CRUD, platform namespace, iki fazlı signup, self-service | K-21..K-26 |
-| IAM hardening | privilege-change revoke, max-sessions, append-only audit + delta, app-level rate limit, rol kalıtımı, `all_permissions`, last-admin guard, user directory read model + scoped görünürlük, RbacSeeder escalation fix | RISK-35, RISK-36 |
-| Faz 3.0 — module system + app builder backend | plan/modül registry + aktivasyon, JSONB EAV, plan limitleri, structured view DSL | K-15, K-16 |
-| pm modülü | project-scoped tasks + Kanban board UI | — |
-| notes modülü | markdown notes + kategoriler (default-aktif; K-45 ile proje-scoped) | K-44 (+K-45) |
-| **K-45 — tipli proje konteyneri (Faz 1)** | `Project` typed container (TASKS/NOTES/APPS; katalog aktif modüllerden), notes/apps proje-scoping migration'ları + nested API'ler, tip-değişim/döngü/default guard'ları, "Genel" default konteynerler, üç yönlü proje detay UI'ı | K-45 |
-| Faz 4 — frontend | admin console + Custom App Builder UI (TABLE/BOARD/CALENDAR/LIST/GALLERY renderer'ları, filtre/sort DSL, picker'lar, plan göstergeleri) | K-20, K-42 |
-| Kalite/sadeleştirme seti | ölü kod kaldırma, API tutarlılık geçişi, migration squash, strict TS + Vitest/RTL, startup projection, springdoc-openapi | K-36..K-41 |
-| Observability + CI/CD | Prometheus expose, CI 3-job + gated IT'ler + GHCR publish | K-43 |
-| Audit genişletme | `@AuditLog` AOP, delta kaydı, `t_request_logs` + endpoint + UI, high-risk body masking | K-19, K-27 |
-| **K-48 — user lifecycle + mail** | SMTP kanalı (`MailSender` port + Smtp/Log/InMemory sender'lar, TR/EN şablonlar), `t_auth_tokens` (digest-at-rest + supersede-on-reissue + atomic claim), opsiyonel email doğrulama (verify-email/resend), self-service password reset (forgot/reset, uniform-200 no-enumeration, session kill), `TokenPurgeJob` (ilk `@EnableScheduling`) | K-48 (+RISK-30) |
-| **K-50 — platform süperadmin + servis hesapları** | Global platform kimliği (`public` şeması: `t_platform_users`/`t_platform_api_keys`/`t_platform_audit_logs`), ayrı platform auth yüzeyi (`scope=platform` JWT + `sf_platform_*` cookie'leri), tenant lifecycle + abonelik/modül/rapor endpoint'leri, servis hesapları (`X-API-Key`, scope'lu), tenant'a giriş (switch code → impersonation JWT `act` claim'li, API mirroring yok), RISK-18 kapanışı + K-24 kaldırma, frontend `/platform/*` konsolu + tenant shell impersonation banner | K-50 (+RISK-18) |
-| **K-56 — advanced table features** | Dev-only `QueryInspector` (QueryClient cache event'leri), DataTable sanallaştırma (sıfır-bağımlılık `useVirtualList` + dahili scroll container + sticky header), saved views DB v2 (tenant V6 `t_saved_views`, JSONB snapshot + prefs bloğu, sessiz localStorage migrasyonu, `iam:saved-view:*`; K-55 açık takibi kapandı) | K-56 |
-| **K-57 — E2E Playwright** | Prod-like jar topolojisi (`:8080` gömülü SPA) + SPA fallback/permitAll fix (`SpaFallbackTest`), 4 core spec (signup/session/password-reset/module-crud; Mailpit REST ile mail doğrulama, spec başına tenant provisioning), CI `e2e` required gate (backend‖frontend) | K-57 |
+### Ertelenen teknik işler (tek tek, onayla — plan: [`plans/prod-ready.md`](plans/prod-ready.md) Faz D)
+- [ ] Mimari kayıt notları: açılıştaki tenant başına işler (migration/modül sync/RBAC seed) için ayrı migration job eşiği · K-36'ya "ilk prod tenant'ından sonra migration birleştirme yok" · RISK: `search_path` ↔ PgBouncer transaction pooling
+- [ ] `t_request_logs` index sadeleştirmesi (yeni tenant migration — önce sor, RISK-16)
+- [ ] TypeScript 7 · Java 25 (bilinçli ertelendi; yeniden değerlendirilecek)
+- [ ] Koşullu: büyük dosya bölme (`UserService`, `DataTable`) ilgili özellik işiyle; kalan 7 `set-state-in-effect` uyarısı
 
-## Kalan İşler
-
-### Faz 3 kalanı — built-in modüller
+### Built-in modüller
 - [ ] **Warehouse:** ürün/depo/stok kalemi/stok hareketi (IN/OUT/TRANSFER) + minimum stok uyarısı
-- [ ] **Logistics:** sevkiyat/araç/sürücü/route + sevkiyat durum makinesi (CREATED→IN_TRANSIT→DELIVERED)
+- [ ] **Logistics:** sevkiyat/araç/sürücü/rota + durum makinesi (CREATED → IN_TRANSIT → DELIVERED)
 
-### Faz 5 kalanı — hardening & operasyon
-- [ ] K-29 notification subsystem (in-app kanalı bağımsız yapılabilir; mail SMTP'ye bağlı)
-- [ ] K-30 activity feed (audit log üstünden türetme + i18n template map)
-- [ ] K-27 artıkları (LOW): approval workflow (`t_pending_actions`), anomaly detection
-- [ ] OpenTelemetry tracing (K-33 gateway ile birlikte değerlendirilecek)
-- [ ] Nginx gateway + wildcard TLS (K-33 — proje %90 sonrası; eski Faz 1.5 epikleri bu kapsamda uygulanır)
-- [ ] Pepper rotasyon runbook (docs)
+### Hardening & operasyon
+- [ ] K-29 bildirim altyapısı (in-app kanal bağımsız; mail için `@Async` yerine transactional outbox önerisi)
+- [ ] K-30 activity feed (audit log'dan türetme + i18n şablonları)
+- [ ] K-27 artıkları (düşük öncelik): onay akışı (`t_pending_actions`), anomali tespiti
+- [ ] OpenTelemetry tracing
+- [ ] Pepper rotasyon runbook'u
 - [ ] Deploy otomasyonu (GHCR publish var; sunucuya rollout manuel)
 
-### K-45 sonraki artışlar (taahhütsüz yön — K-45'te tanımlı)
-- [ ] Faz 2 — proje görünüm sekmeleri (CustomAppView'in DSL konsepti Task/Note listelerine genişletilir; tablo soyutlaması genelleştirilmez)
-- [ ] Faz 3 (talep-kapılı) — `t_links` polymorphic bağlantı katmanı (dondurulmuş anti-şişme kuralları K-45'te)
+### K-45 sonraki artışlar (taahhütsüz)
+- [ ] Proje görünüm sekmeleri (CustomAppView DSL'i Task/Note listelerine)
+- [ ] Talep-kapılı `t_links` polymorphic bağlantı katmanı (kuralları K-45'te dondurulmuş)
 
-### Faz 6 — Billing (K-16 finansal taraf)
-- [ ] Ödeme sağlayıcı spike (Stripe vs iyzico — Türkiye pazarı) + entegrasyon + webhook
-- [ ] Plan upgrade/downgrade akışı (soft-block limit yönetimi) + invoice + 14 gün PRO trial
-- [ ] Platform admin dashboard (MRR, churn, tenant istatistikleri) + tenant lifecycle (K-22 arşiv katmanı)
+### Billing (K-16 finansal taraf)
+- [ ] Ödeme sağlayıcı (Stripe vs iyzico) + webhook
+- [ ] Plan yükseltme/düşürme (soft-block limit) + fatura + 14 gün PRO deneme
+- [ ] Platform dashboard (MRR, churn, tenant istatistikleri) + tenant arşivleme (K-22)
 
-### Ürün kararları bekliyor
-- [ ] Password complexity policy (tüm test/bootstrap şifrelerini değiştirir)
+### Ürün kararı bekleyen
+- [ ] Şifre karmaşıklık politikası (tüm test/bootstrap şifrelerini değiştirir)
 
-> Çözülen ürün kararı: tenant içi email doğrulama OPSİYONEL (login engellenmez; rozet + admin resend) — [K-48](DECISIONS.md#k-48).
+## Bilinçli ertelenen / iptal (tekrar tartışılmaz)
 
-### Bilinçli ertelenmiş / iptal (tekrar tartışılmaz)
-MapStruct (iptal — manuel `toResponse`) · `t_sessions_log` (iptal — K-28) · `PermissionCacheService` (düşük değer — yetkiler JWT'de gömülü) · `PasswordEncodingListener` · TaskDecorator (RISK-10 — ilk `@Async` tüketiciyle) · OAuth2 sosyal giriş / WebSocket-SSE / S3-MinIO / LDAP-SSO / microservice (Faz 5 değerlendirme listesi) · FORMULA property tipi (K-15) · drag-drop + expression editor (K-42) · ABAC görünürlük + WYSIWYG + tsvector search (K-44) · OTel (K-43 notu)
-
-## İlgili Dokümanlar
-
-- [Karar kayıtları](DECISIONS.md) — K-XX/RISK-XX/DEBT-XX + dondurulmuş kararlar
-- [Mimari](ARCHITECTURE.md) — bileşen diyagramı, request lifecycle, schema-per-tenant, config profilleri
-- [README](../README.md) — kurulum, çalıştırma, API
-- [AGENTS.md](../AGENTS.md) (kök + modül bazlı) — güncel kurallar
+MapStruct (manuel `toResponse`) · `t_sessions_log` (K-28) · `PermissionCacheService` (yetkiler JWT'de) · `PasswordEncodingListener` · TaskDecorator (RISK-10 — ilk `@Async` tüketiciyle) · OAuth2 sosyal giriş / WebSocket-SSE / S3-MinIO / LDAP-SSO / mikroservis · FORMULA property tipi (K-15) · sürükle-bırak + ifade editörü (K-42) · ABAC görünürlük + WYSIWYG + tsvector arama (K-44) · dashboard / stat kartları (K-54 amend 2)
