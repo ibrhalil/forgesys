@@ -1,5 +1,5 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="Build - full" type="MavenRunConfiguration" factoryName="Maven" folderName="2 Build">
+  <configuration default="false" name="Full Build [clean,install]" type="MavenRunConfiguration" factoryName="Maven">
     <MavenSettings>
       <option name="myGeneralSettings" />
       <option name="myRunnerSettings" />
