@@ -13,17 +13,21 @@ flowchart LR
         PG[(PostgreSQL 18<br/>public + tenant_* şemaları)]
         R[(Redis 8.2<br/>refresh token · jti blacklist · rate limit)]
         SI[secrets-init<br/>ilk açılışta bir kez]
+        PROM[Prometheus<br/>127.0.0.1:9090]
+        AM[Alertmanager<br/>127.0.0.1:9093]
     end
     B -- HTTPS --> GW --> APP
     APP --> PG
     APP --> R
     SI -. infra/secrets .-> APP
     SI -. DB şifresi .-> PG
+    PROM -. scrape :8081 .-> APP
+    PROM --> AM -- e-posta --> OPS[ALERT_EMAIL]
 ```
 
-- **Prod ([K-62](DECISIONS.md#k-62)):** yalnız Traefik `80/443` yayınlar; `BASE_DOMAIN` + `*.BASE_DOMAIN` sertifikası Let's Encrypt DNS-01 (Cloudflare). Uygulama, DB, Redis ve management portu 8081 iç ağda. Tek operatör girdisi `.env`; gizli değerler `secrets-init` ile üretilir, uygulama Spring `configtree` ile okur. Tomcat `X-Forwarded-*`'ı yalnız Traefik'ten kabul eder (istemci IP + `https`). Traefik yalnız readiness UP iken yönlendirir (açılıştaki tenant migration'ları bitmeden `503` — [RISK-37](DECISIONS.md#risk-37)).
+- **Prod ([K-62](DECISIONS.md#k-62)):** yalnız Traefik `80/443` yayınlar; `BASE_DOMAIN` + `*.BASE_DOMAIN` sertifikası Let's Encrypt DNS-01 (Cloudflare). Uygulama, DB, Redis ve management portu 8081 iç ağda. Tek operatör girdisi `.env`; gizli değerler `secrets-init` ile üretilir, uygulama Spring `configtree` ile okur. Tomcat `X-Forwarded-*`'ı yalnız Traefik'ten kabul eder (istemci IP + `https`). Traefik yalnız readiness UP iken yönlendirir (açılıştaki tenant migration'ları bitmeden `503` — [RISK-37](DECISIONS.md#risk-37)). Gateway, Cloudflare token'ı ön kontrolden geçmeden başlamaz. Prometheus + Alertmanager alarmları e-postayla bildirir ([K-63](DECISIONS.md#k-63)).
 - **Dev:** Browser → Vite (`:3000`, `/api` proxy) → backend (`:8080`); `docker compose up -d` PostgreSQL + Redis + Mailpit kaldırır. Tenant'lar `<sub>.localhost:3000`.
-- **CI:** backend (H2) · integration (Testcontainers PG + Redis) · frontend · e2e (prod-benzeri jar) · compose (prod config + `secrets-init` idempotent) · develop/main push'unda GHCR imajı.
+- **CI:** backend (H2) · integration (Testcontainers PG + Redis) · frontend · e2e (prod-benzeri jar) · compose (prod config, `secrets-init` idempotent, alarm kuralı birim testleri, Alertmanager config) · develop/main push'unda GHCR imajı.
 
 ## HTTP Request Yaşam Döngüsü
 

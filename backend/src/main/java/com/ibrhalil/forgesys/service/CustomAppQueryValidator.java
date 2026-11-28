@@ -118,12 +118,12 @@ public class CustomAppQueryValidator {
                                     JsonNode value, ErrorCode errorCode) {
         switch (operator) {
             case EQ, NOT_EQ -> {
-                if (!value.isTextual() && !value.isNumber()) {
+                if (!value.isString() && !value.isNumber()) {
                     throw invalid(errorCode, "Operator " + operator + " takes a scalar (string or number) value");
                 }
             }
             case CONTAINS -> {
-                if (!value.isTextual()) {
+                if (!value.isString()) {
                     throw invalid(errorCode, "Operator CONTAINS takes a string value");
                 }
             }
@@ -136,7 +136,7 @@ public class CustomAppQueryValidator {
                         }
                     }
                     case DATE -> {
-                        if (!value.isTextual() || !isIsoDate(value.stringValue())) {
+                        if (!value.isString() || !isIsoDate(value.stringValue())) {
                             throw invalid(errorCode, "Property '" + property.getName()
                                     + "' is a date; " + operator + " takes an ISO-8601 date string (YYYY-MM-DD)");
                         }

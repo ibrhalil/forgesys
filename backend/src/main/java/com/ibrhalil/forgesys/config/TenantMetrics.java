@@ -8,6 +8,8 @@ import io.micrometer.core.instrument.binder.MeterBinder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.util.Locale;
+
 /**
  * Active-tenant-count gauge for the Prometheus scrape (K-43). Deliberately the only
  * business gauge: per-tenant series are impossible at scrape time — the scrape thread
@@ -35,7 +37,7 @@ public class TenantMetrics {
         return registry -> {
             for (TenantStartupStatus.Step step : TenantStartupStatus.Step.values()) {
                 Gauge.builder("forgesys.tenants.startup.failed", startupStatus, s -> s.failedCount(step))
-                        .tag("step", step.name().toLowerCase())
+                        .tag("step", step.name().toLowerCase(Locale.ROOT)) // not tr: "mıgratıon"
                         .description("Tenant schemas whose startup pass (migration / module sync / RBAC seed) failed")
                         .register(registry);
             }

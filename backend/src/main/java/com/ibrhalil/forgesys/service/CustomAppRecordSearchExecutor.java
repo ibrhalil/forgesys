@@ -73,7 +73,8 @@ public class CustomAppRecordSearchExecutor {
         order.params.add((int) pageable.getOffset());
 
         long total = ((Number) bind(countSql, where.params).getSingleResult()).longValue();
-        List<Object> rows = bind(listSql, merge(where.params, order.params)).getResultList();
+        // Native query → raw List; reading it as List<?> stays type-safe (no unchecked cast).
+        List<?> rows = bind(listSql, merge(where.params, order.params)).getResultList();
         List<UUID> ids = rows.stream().map(CustomAppRecordSearchExecutor::asUuid).toList();
         return new PageImpl<>(ids, pageable, total);
     }

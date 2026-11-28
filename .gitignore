@@ -95,6 +95,8 @@ infra/logs/*
 # K-62 generated prod secrets (secrets-init) + Traefik ACME certificate store.
 infra/secrets/
 infra/data/traefik/
+infra/data/prometheus/
+infra/data/alertmanager/
 
 # JWT RSA signing keys — secrets, never committed (AGENTS.md "Never" rule).
 # Dev/test auto-generates an ephemeral key pair when these are absent.

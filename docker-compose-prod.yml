@@ -25,7 +25,9 @@ services:
       - ./infra/data/postgres:/pgdata
       - ./infra/data/redis:/redisdata
       - ./infra/logs:/applogs
-    command: sh -c "chown -R 70:70 /pgdata && chown -R 999:999 /redisdata && chown -R 10001:10001 /applogs"
+      - ./infra/data/prometheus:/promdata
+      - ./infra/data/alertmanager:/amdata
+    command: sh -c "chown -R 70:70 /pgdata && chown -R 999:999 /redisdata && chown -R 10001:10001 /applogs && chown -R 65534:65534 /promdata /amdata"
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -239,6 +241,24 @@ services:
         max-size: "10m"
         max-file: "10"
 
+  # One-shot (K-62): verifies the Cloudflare token can see the BASE_DOMAIN zone before Traefik
+  # requests certificates — a wrong token stops `up` here with a clear message instead of
+  # silent ACME retries. Skipped automatically for BASE_DOMAIN=localhost.
+  gateway-preflight:
+    image: curlimages/curl:8.23.0
+    container_name: forgesys-gateway-preflight
+    restart: "no"
+    entrypoint: ["sh", "/preflight.sh"]
+    environment:
+      BASE_DOMAIN: ${BASE_DOMAIN}
+      CF_DNS_API_TOKEN: ${CLOUDFLARE_DNS_API_TOKEN}
+    volumes:
+      - ./infra/gateway/preflight.sh:/preflight.sh:ro
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
   # K-62 gateway: TLS for BASE_DOMAIN + *.BASE_DOMAIN (Let's Encrypt DNS-01 via Cloudflare),
   # HTTP -> HTTPS redirect, everything else proxied to the app. File provider only — the
   # Docker socket is NOT mounted. Untrusted client X-Forwarded-* headers are replaced.
@@ -270,6 +290,8 @@ services:
       - "80:80"
       - "443:443"
     depends_on:
+      gateway-preflight:
+        condition: service_completed_successfully
       app:
         condition: service_started
     volumes:
@@ -298,6 +320,92 @@ services:
       options:
         max-size: "10m"
         max-file: "5"
+
+  # Monitoring (K-43 metrics, RISK-37 alerts): Prometheus scrapes app:8081 and evaluates
+  # infra/monitoring/alert-rules.yml (unit-tested in CI); Alertmanager e-mails ALERT_EMAIL with
+  # the app's SMTP settings. Both UIs bind to 127.0.0.1 only — reach them via an SSH tunnel.
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    container_name: forgesys-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    depends_on:
+      data-init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./infra/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/monitoring/alert-rules.yml:/etc/prometheus/alert-rules.yml:ro
+      - ./infra/data/prometheus:/prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9090/-/healthy"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 384M
+    networks:
+      - forgesys-net
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    container_name: forgesys-alertmanager
+    restart: unless-stopped
+    entrypoint: ["sh", "/etc/alertmanager/entrypoint.sh"]
+    environment:
+      ALERT_EMAIL: ${ALERT_EMAIL:-}
+      MAIL_HOST: ${MAIL_HOST}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-ForgeSys <no-reply@${BASE_DOMAIN}>}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-true}
+      MAIL_SMTP_STARTTLS: ${MAIL_SMTP_STARTTLS:-true}
+    depends_on:
+      data-init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:9093:9093"
+    volumes:
+      - ./infra/monitoring/alertmanager-entrypoint.sh:/etc/alertmanager/entrypoint.sh:ro
+      - ./infra/data/alertmanager:/alertmanager
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9093/-/healthy"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 64M
+    networks:
+      - forgesys-net
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 networks:
   forgesys-net:
