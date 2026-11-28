@@ -95,6 +95,11 @@ management:
       show-details: never
       probes:
         enabled: true
+      group:
+        readiness:
+          # RISK-37 traffic gate (compose healthcheck + Traefik): UP only after the startup
+          # tenant passes finished (readinessState) AND the DB + Redis are reachable.
+          include: readinessState,db,redis
   info:
     env:
       enabled: false

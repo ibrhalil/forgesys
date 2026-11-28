@@ -16,6 +16,7 @@ import org.springframework.beans.factory.ObjectProvider;
 
 import java.util.Optional;
 import java.util.UUID;
+import com.ibrhalil.forgesys.tenant.TenantStartupStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -44,7 +45,8 @@ class RbacSeederTest {
 
     @BeforeEach
     void setUp() {
-        seeder = new RbacSeeder(roleRepository, permissionRepository, userRepository, companyRepository, self);
+        seeder = new RbacSeeder(roleRepository, permissionRepository, userRepository, companyRepository, self,
+                new TenantStartupStatus());
     }
 
     /**

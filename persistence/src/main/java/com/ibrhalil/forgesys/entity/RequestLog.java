@@ -23,9 +23,7 @@ import java.util.UUID;
 @Table(name = "t_request_logs", indexes = {
         @Index(name = "idx_request_logs_trace_id", columnList = "trace_id"),
         @Index(name = "idx_request_logs_user_id", columnList = "user_id"),
-        @Index(name = "idx_request_logs_created_at", columnList = "created_at"),
-        @Index(name = "idx_request_logs_path", columnList = "path"),
-        @Index(name = "idx_request_logs_status", columnList = "status")
+        @Index(name = "idx_request_logs_created_at", columnList = "created_at")
 })
 @EntityListeners(AuditingEntityListener.class)
 public class RequestLog extends GeneratedIdAuditEntity {

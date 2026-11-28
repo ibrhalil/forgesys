@@ -15,3 +15,10 @@ http:
       loadBalancer:
         servers:
           - url: "http://app:8080"
+        # RISK-37: route only once readiness is UP — while the startup tenant passes run
+        # (schemas being migrated) Traefik answers 503 instead of forwarding the request.
+        healthCheck:
+          path: /actuator/health/readiness
+          port: 8081
+          interval: 5s
+          timeout: 3s
