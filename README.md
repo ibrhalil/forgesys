@@ -37,6 +37,18 @@ docker compose -f docker-compose-prod.yml up -d --build
 
 Traefik `BASE_DOMAIN` + `*.BASE_DOMAIN` wildcard sertifikasını (Let's Encrypt, Cloudflare DNS-01) kendisi alır — token önce ön kontrolden geçer. DB şifresi, pepper, JWT anahtarları ve ilk platform admin şifresi ilk açılışta `infra/secrets/`'a üretilir. Prometheus + Alertmanager alarmları `ALERT_EMAIL`'e yollar (arayüzler yalnız SSH tüneliyle). **Yedek:** `infra/secrets/` + `infra/data/`. Ayrıntı: [K-62](docs/DECISIONS.md#k-62), [K-63](docs/DECISIONS.md#k-63).
 
+### Yerel prod denemesi
+
+Sunucuya çıkmadan önce **aynı prod yığını** (Traefik TLS, `prod` profili, üretilen secret'lar, readiness kapısı, izleme) bu makinede; `.env` gerekmez ([`local-prod.env`](local-prod.env)):
+
+```bash
+docker compose --env-file local-prod.env up -d --build --wait   # https://localhost (self-signed — tarayıcı uyarısını geç)
+(cd frontend && APP_E2E_URL=https://localhost MAILPIT_URL=http://localhost:8026 npx playwright test)   # E2E bu yığına karşı
+docker compose --env-file local-prod.env down                   # durdur (veri infra/local/'da kalır)
+```
+
+Sunucudan farkı yalnız domain (`localhost`), sertifika (self-signed) ve mail (Mailpit: http://localhost:8026). Tüm durum `infra/local/`'da — dev veritabanına dokunmaz, dev ortamıyla aynı anda çalışabilir. Platform konsolu: https://localhost/platform/login (`platform-admin@forgesys.dev` / `change-me-platform-admin`). Sıfırlamak: `down` + `rm -rf infra/local` (Linux'ta `sudo`).
+
 ## Geliştirme ortamı
 
 Ön koşullar: JDK 21, Docker (Compose v2), Node 24.19 (`.nvmrc`; `nvm use`).
@@ -48,6 +60,7 @@ docker compose up -d                 # PostgreSQL + Redis + Mailpit (http://loca
 cd frontend && npm ci && npm run dev # http://localhost:3000 (/api -> :8080 proxy)
 ```
 
+- **IntelliJ:** hazır çalıştırma yapılandırmaları `.run/` altında (Dev / Build / Test / Local prod) — hangisi ne zaman: [`.run/README.md`](.run/README.md)
 - Tenant'lar `http://<şirket>.localhost:3000` adresinde; kayıt: http://localhost:3000/register
 - Platform konsolu: http://localhost:3000/platform/login (`platform-admin@forgesys.dev` / `change-me-platform-admin`)
 - Swagger UI (yalnız dev): http://localhost:8080/swagger-ui.html
@@ -86,13 +99,13 @@ npm run build       # tsc -b && vite build
 
 ### E2E (Playwright)
 
-Prod benzeri tek jar (`:8080`, gömülü SPA) üzerinde signup / oturum / şifre sıfırlama / modül CRUD; mailler Mailpit'ten okunur. Her spec kendi tenant'ını açar.
+Prod benzeri tek jar (gömülü SPA) üzerinde signup / oturum / şifre sıfırlama / modül CRUD; mailler Mailpit'ten okunur. Jar **kendi portunda (`:8090`) ve her çalıştırmada sıfırdan kurulan `forgesys_e2e` veritabanıyla** başlar — dev veritabanına ve `:8080`'deki dev sunucuna dokunmaz. Her spec kendi tenant'ını açar.
 
 ```bash
 docker compose up -d db redis mailpit
 ./mvnw clean package -DskipTests      # full reactor (jar'a SPA gömülür)
 cd frontend && npx playwright install chromium   # bir kez
-npm run e2e                           # jar'ı dev,smtp profiliyle kendisi başlatır
+npm run e2e                           # forgesys_e2e'yi sıfırlar, jar'ı :8090'da başlatır, sonra kapatır
 ```
 
 ## API
@@ -105,7 +118,7 @@ Tüm endpoint'ler `/api/v1/*` altında; hatalar tek tip `ApiErrorResponse` (`cod
 
 ## Sorun giderme
 
-- **Port kullanımda (8080 / 3000 / 5432)** → `lsof -i :8080`
+- **Port kullanımda (8080 / 3000 / 5432; yerel prod ve sunucu: 80 / 443)** → `lsof -i :8080` · sunucuda `sudo ss -ltnp | grep -E ':(80|443) '`
 - **DB'yi sıfırlamak** → `docker compose down && rm -rf infra/data/postgres && docker compose up -d` (şema Flyway ile baştan kurulur)
 - **Flyway checksum hatası** → pre-1.0 migration'ları birleştirildi ([K-36](docs/DECISIONS.md#k-36)); eski yerel DB'yi yukarıdaki gibi sıfırla
 - **Jar frontend'i servis etmiyor** → `./mvnw clean install` (full reactor)

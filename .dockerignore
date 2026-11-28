@@ -31,6 +31,7 @@ backend/src/main/resources/static/
 infra/data/
 infra/logs/
 infra/secrets/
+infra/local/
 
 # Externalized prod config — may contain secrets
 infra/config/application-*.yaml

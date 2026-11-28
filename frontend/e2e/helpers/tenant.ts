@@ -2,7 +2,7 @@ import type { APIRequestContext } from '@playwright/test'
 import { expect } from '@playwright/test'
 import { extractLink, waitForMessage } from './mailpit'
 
-const APP_URL = process.env.APP_E2E_URL ?? 'http://localhost:8080'
+const APP_URL = process.env.APP_E2E_URL ?? 'http://localhost:8090'
 
 export interface ProvisionedTenant {
   companyName: string
@@ -53,9 +53,8 @@ export async function provisionTenantViaApi(
   return tenant
 }
 
-/** Base URL of the tenant's subdomain host ({sub}.localhost → 127.0.0.1 in Chromium). */
+/** Base URL of the tenant's subdomain host: `{sub}.` + the app host (`*.localhost` → 127.0.0.1). */
 export function tenantBaseUrl(tenant: ProvisionedTenant): string {
-  const port = new URL(APP_URL).port
-  const hostPart = port ? `${tenant.subdomain}.localhost:${port}` : `${tenant.subdomain}.localhost`
-  return `${new URL(APP_URL).protocol}//${hostPart}`
+  const app = new URL(APP_URL)
+  return `${app.protocol}//${tenant.subdomain}.${app.host}`
 }

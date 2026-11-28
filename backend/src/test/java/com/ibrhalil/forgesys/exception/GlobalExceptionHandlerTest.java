@@ -86,6 +86,37 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void tenantlessUndefinedTableIsA400NotAnOutage() {
+        // Bare-host call to a tenant endpoint (e.g. POST /auth/login without a subdomain): the
+        // query hit `public` (no tenant tables). Client error — must not page the 5xx alert.
+        org.springframework.dao.InvalidDataAccessResourceUsageException ex = undefinedTable();
+
+        ApiErrorResponse body = handler.handleDataAccess(ex, request).getBody();
+
+        assertThat(body).isNotNull();
+        assertThat(body.status()).isEqualTo(400);
+        assertThat(body.code()).isEqualTo("tenant_not_found");
+    }
+
+    @Test
+    void undefinedTableInsideATenantStaysA503() {
+        // With a tenant resolved, a missing table is a real schema problem — never masked.
+        com.ibrhalil.forgesys.common.tenant.TenantContext.setCurrentTenant("tenant_acme");
+        try {
+            ApiErrorResponse body = handler.handleDataAccess(undefinedTable(), request).getBody();
+            assertThat(body).isNotNull();
+            assertThat(body.status()).isEqualTo(503);
+        } finally {
+            com.ibrhalil.forgesys.common.tenant.TenantContext.clear();
+        }
+    }
+
+    private static org.springframework.dao.InvalidDataAccessResourceUsageException undefinedTable() {
+        java.sql.SQLException sql = new java.sql.SQLException("ERROR: relation \"t_users\" does not exist", "42P01");
+        return new org.springframework.dao.InvalidDataAccessResourceUsageException("could not prepare statement", sql);
+    }
+
+    @Test
     void unhandledExceptionMapsToInternalError() {
         ApiErrorResponse body = handler.handleGeneralException(new RuntimeException("boom"), request).getBody();
 

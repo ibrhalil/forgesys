@@ -1,5 +1,5 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="ForgeSysApp" type="SpringBootApplicationConfigurationType" factoryName="Spring Boot">
+  <configuration default="false" name="Dev 2 - Backend :8080" type="SpringBootApplicationConfigurationType" factoryName="Spring Boot" folderName="1 Dev">
     <module name="forgesys-backend" />
     <option name="SPRING_BOOT_MAIN_CLASS" value="com.ibrhalil.forgesys.ForgeSysApplication" />
     <option name="WORKING_DIRECTORY" value="$ProjectFileDir$" />

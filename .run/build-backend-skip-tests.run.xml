@@ -1,5 +1,5 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="Only Backend Build [clean,install,-pl...]" type="MavenRunConfiguration" factoryName="Maven">
+  <configuration default="false" name="Build - backend only, skip tests" type="MavenRunConfiguration" factoryName="Maven" folderName="2 Build">
     <MavenSettings>
       <option name="myGeneralSettings" />
       <option name="myRunnerSettings" />
