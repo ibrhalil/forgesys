@@ -16,6 +16,8 @@ import com.ibrhalil.forgesys.dto.RefreshRequest;
 import com.ibrhalil.forgesys.dto.ResetPasswordRequest;
 import com.ibrhalil.forgesys.dto.SubdomainSuggestionRequest;
 import com.ibrhalil.forgesys.dto.SubdomainSuggestionResponse;
+import com.ibrhalil.forgesys.exception.BusinessException;
+import com.ibrhalil.forgesys.exception.ErrorCode;
 import com.ibrhalil.forgesys.security.CustomUserDetails;
 import com.ibrhalil.forgesys.security.jwt.JwtCookieProperties;
 import com.ibrhalil.forgesys.service.AuthService;
@@ -23,6 +25,7 @@ import com.ibrhalil.forgesys.service.PlatformSwitchService;
 import com.ibrhalil.forgesys.service.SubdomainSuggestionService;
 import com.ibrhalil.forgesys.service.TenantProvisioningService;
 import com.ibrhalil.forgesys.service.UserService;
+import com.ibrhalil.forgesys.tenant.TenantFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -83,29 +86,41 @@ public class AuthController {
 
     /** Consumes a single-use email-verification token; tenant resolved from the subdomain-anchored link host. */
     @PostMapping("/verify-email")
-    public ResponseEntity<EmailVerificationResponse> verifyEmail(@Valid @RequestBody EmailVerifyRequest request) {
+    public ResponseEntity<EmailVerificationResponse> verifyEmail(@Valid @RequestBody EmailVerifyRequest request,
+                                                                 HttpServletRequest httpRequest) {
+        rejectTokenOnUnknownTenant(httpRequest);
         userService.verifyEmail(request.token());
         return ResponseEntity.ok(new EmailVerificationResponse("E-posta adresiniz doğrulandı. Giriş yapabilirsiniz."));
     }
 
     /** ALWAYS 200 — unknown addresses and mail failures are indistinguishable (no enumeration). */
     @PostMapping("/forgot-password")
-    public ResponseEntity<EmailVerificationResponse> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
-        userService.requestPasswordReset(request.email());
+    public ResponseEntity<EmailVerificationResponse> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request,
+                                                                    HttpServletRequest httpRequest) {
+        if (!TenantFilter.isUnresolvedSubdomain(httpRequest)) {
+            userService.requestPasswordReset(request.email());
+        }
         return ResponseEntity.ok(new EmailVerificationResponse(
                 "E-posta adresi kayıtlıysa şifre sıfırlama bağlantısı gönderildi."));
     }
 
     /** Consumes the reset token, applies the new password, kills all of the user's sessions. */
     @PostMapping("/reset-password")
-    public ResponseEntity<EmailVerificationResponse> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+    public ResponseEntity<EmailVerificationResponse> resetPassword(@Valid @RequestBody ResetPasswordRequest request,
+                                                                   HttpServletRequest httpRequest) {
+        rejectTokenOnUnknownTenant(httpRequest);
         userService.resetPasswordWithToken(request.token(), request.newPassword());
         return ResponseEntity.ok(new EmailVerificationResponse(
                 "Şifreniz güncellendi. Yeni şifrenizle giriş yapabilirsiniz."));
     }
 
     @PostMapping("/login")
-    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request, HttpServletResponse response) {
+    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request,
+                                               HttpServletRequest httpRequest,
+                                               HttpServletResponse response) {
+        if (TenantFilter.isUnresolvedSubdomain(httpRequest)) {
+            throw authService.unknownTenantLoginFailure(request);
+        }
         LoginResponse body = authService.login(request);
         response.addHeader(HttpHeaders.SET_COOKIE, cookieProperties.buildAccessTokenCookie(body.accessToken(), body.expiresIn()));
         response.addHeader(HttpHeaders.SET_COOKIE, cookieProperties.buildRefreshTokenCookie(body.refreshToken()));
@@ -164,6 +179,17 @@ public class AuthController {
         response.addHeader(HttpHeaders.SET_COOKIE, cookieProperties.expireCookie(
                 cookieProperties.effectiveRefreshCookieName(), cookieProperties.effectiveRefreshCookiePath()));
         return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * K-64: an unknown/inactive subdomain answers exactly like a real tenant with no such
+     * user/token (after {@code @Valid}, so even malformed input looks the same) — no tenant
+     * enumeration. Not tenant validation: {@code TenantFilter} decided, this shapes the answer.
+     */
+    private static void rejectTokenOnUnknownTenant(HttpServletRequest httpRequest) {
+        if (TenantFilter.isUnresolvedSubdomain(httpRequest)) {
+            throw new BusinessException(ErrorCode.USER_TOKEN_INVALID);
+        }
     }
 
     /** Defensive parse of the act claim (K-50); null when absent or malformed. */

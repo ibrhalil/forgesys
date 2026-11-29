@@ -369,6 +369,16 @@ Standart haline gelmiş kararlar. Yeni gereksinim bunlardan biriyle çelişirse 
 - **Doğrulama:** prod kopyasında 10 servis sağlıklı, Prometheus hedefleri `up`, 3 kural yüklü; bir tenant'ın V7 checksum'ı bozuldu (K-36 ihlali taklidi) → özet log `1 of 15 tenant(s) FAILED` → metrik 1 → **73 sn'de `[FIRING:1] ForgeSysTenantStartupFailed migration` maili** (Mailpit) → onarım sonrası metrik 0, alarm kapandı.
 - **Durum:** UYGULANDI (2026-11-29).
 
+
+### K-64
+**Bilinmeyen/pasif subdomain = kullanıcısı olmayan tenant (tenant enumeration yok)**
+- **Bağlam:** `TenantFilter`, ACTIVE olmayan veya hiç olmayan subdomain'e her istekte `400 tenant_not_found` dönüyordu — `/login` sayfası bile ham JSON'du ve tek istekle "bu şirket var mı?" sorusu cevaplanabiliyordu (askıya alınmış şirketler dahil).
+- **Karar:** Filtre bu durumda 400 dönmez; isteği tenant'sız sürdürür ve `TenantFilter.UNRESOLVED_SUBDOMAIN_ATTRIBUTE` işaretini koyar. SPA normal yüklenir. Anonim tenant uçları, gerçek tenant'ta "böyle kullanıcı/token yok" ne dönüyorsa onu döner: login → `401 auth_bad_credentials` (bcrypt maliyeti dahil), forgot-password → aynı 200, verify-email/reset-password → `400 user_token_invalid`; refresh/platform-switch/korumalı uçlar zaten aynı yanıtı veriyordu. Kontrol `AuthController`'da, `@Valid` SONRASI (bozuk girdi de aynı görünsün) — tenant doğrulaması değil, filtrenin kararına göre yanıt şekli. Rate-limit kovası bilinmeyen subdomain başına ayrı (`unresolved:<sub>`): ortak `public` kovası bir kez boşaltılınca her tenant-olmayan host 429 verirdi.
+- **Operatör sinyali:** Tek tip yanıt denemeyi çağırandan gizler, bizden değil. Bilinmeyen subdomain'e gelen her `/api/` çağrısı bir WARN log satırı (`Request on unresolved tenant subdomain: subdomain= endpoint= method= path= clientIp=`; e-posta/şifre yazılmaz, subdomain 63 karaktere kırpılır) ve `forgesys_tenant_unresolved_requests_total{endpoint=login|other}` sayacı üretir. SPA dosyaları sayılmaz (bir sayfa = çok dosya). Alarm `ForgeSysTenantProbeSpike`: 10 dk'da > 50 istek (K-63 kural seti, promtool testli). `t_login_history`/`t_request_logs` tenant şemasında olduğu için bu denemeler orada yoktur — bilinçli; platform denetim tablosuna yazmak saldırganın doldurabileceği bir tablo olurdu.
+- **Kapsam dışı / bilinçli:** Dev-only `X-Tenant-ID` başlığı hâlâ net 400 verir. Kayıt akışı (`COMPANY_SUBDOMAIN_TAKEN`, öneri ucu) subdomain'in dolu olduğunu söylemek zorunda — oradaki sızıntı rate-limit ile sınırlı. Askıya alınmış şirketin kullanıcısı da "şifre yanlış" görür (durum sızdırılmaz; destek kanalı açıklar).
+- **Doğrulama:** `UnknownTenantNoEnumerationTest` — olmayan ve SUSPENDED subdomain, gerçek tenant ile 8 istek tipinde (bozuk girdi dahil) status + gövde olarak birebir aynı; SPA rotası servis edilir. `RateLimitFilterTest` kova anahtarı; `TenantFilterProbeSignalTest` log + sayaç (SPA/gerçek tenant sayılmaz, uzun subdomain kırpılır).
+- **Durum:** UYGULANDI (2026-11-29).
+
 ---
 
 ## Risk Kayıtları (RISK-XX)

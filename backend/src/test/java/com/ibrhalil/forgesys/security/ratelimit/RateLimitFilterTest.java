@@ -1,11 +1,15 @@
 package com.ibrhalil.forgesys.security.ratelimit;
 
 import com.ibrhalil.forgesys.exception.ErrorCode;
+import com.ibrhalil.forgesys.tenant.TenantFilter;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import tools.jackson.databind.ObjectMapper;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -53,6 +57,28 @@ class RateLimitFilterTest {
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(chain.getRequest()).isNotNull(); // proceeded to the chain
+    }
+
+    /** K-64: unknown subdomains get their own bucket — a shared one would mark every non-tenant host. */
+    @Test
+    void unresolvedSubdomainIsKeyedPerSubdomain() throws Exception {
+        List<String> keys = new ArrayList<>();
+        RateLimitFilter filter = new RateLimitFilter(
+                (key, cap, rate, period) -> { keys.add(key); return new RateLimitResult(true, 0L); },
+                new RateLimitProperties(true, 1, 1, 60),
+                objectMapper);
+
+        for (String subdomain : List.of("ghost-a", "ghost-b")) {
+            MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/auth/login");
+            request.setAttribute(TenantFilter.UNRESOLVED_SUBDOMAIN_ATTRIBUTE, subdomain);
+            filter.doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+        }
+        filter.doFilter(new MockHttpServletRequest("POST", "/api/v1/auth/login"),
+                new MockHttpServletResponse(), new MockFilterChain());
+
+        assertThat(keys).hasSize(3).doesNotHaveDuplicates();
+        assertThat(keys.get(0)).startsWith("login:unresolved:ghost-a:");
+        assertThat(keys.get(2)).startsWith("login:public:");
     }
 
     @Test
