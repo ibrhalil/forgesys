@@ -5,7 +5,8 @@ import { defineConfig, devices } from '@playwright/test'
 // -DskipTests` (the -pl backend -am shortcut skips the frontend module = no SPA in the jar).
 // The jar runs on its own port with a fresh `forgesys_e2e` database (e2e/support/start-server.mjs)
 // — the dev database and a dev server on :8080 are never touched.
-// APP_E2E_URL set = test an already running stack instead (local prod mode: https://localhost).
+// APP_E2E_URL set = test an already running stack instead; it must deliver mail to a Mailpit
+// (MAILPIT_URL) — local prod mode sends real mail and is not an E2E target.
 const EXTERNAL_URL = process.env.APP_E2E_URL
 const E2E_URL = EXTERNAL_URL ?? 'http://localhost:8090'
 
@@ -20,7 +21,7 @@ export default defineConfig({
   use: {
     baseURL: E2E_URL,
     trace: 'on-first-retry',
-    // Local prod mode serves Traefik's self-signed certificate.
+    // An external stack behind Traefik may serve a self-signed certificate.
     ignoreHTTPSErrors: !!EXTERNAL_URL,
   },
   projects: [

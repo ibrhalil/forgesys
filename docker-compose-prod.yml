@@ -209,6 +209,7 @@ services:
       - MAIL_FROM=${MAIL_FROM:-ForgeSys <no-reply@${BASE_DOMAIN}>}
       - MAIL_SMTP_AUTH=${MAIL_SMTP_AUTH:-true}
       - MAIL_SMTP_STARTTLS=${MAIL_SMTP_STARTTLS:-true}
+      - MAIL_SMTP_SSL=${MAIL_SMTP_SSL:-false}
     volumes:
       # K-62 generated secrets, read via Spring configtree (read-only)
       - ${STATE_DIR:-./infra}/secrets:/run/secrets/forgesys:ro
@@ -379,6 +380,7 @@ services:
       MAIL_FROM: ${MAIL_FROM:-ForgeSys <no-reply@${BASE_DOMAIN}>}
       MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-true}
       MAIL_SMTP_STARTTLS: ${MAIL_SMTP_STARTTLS:-true}
+      MAIL_SMTP_SSL: ${MAIL_SMTP_SSL:-false}
     depends_on:
       data-init:
         condition: service_completed_successfully

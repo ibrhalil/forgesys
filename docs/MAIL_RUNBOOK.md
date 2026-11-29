@@ -82,6 +82,11 @@ MAIL_PASSWORD=****
 - Mail linkleri `https://<tenant>.<BASE_DOMAIN>/...` olarak `BASE_DOMAIN`'den türetilir (ayrı `APP_BASE_URL` girilmez); TLS'i Traefik verir ([K-62](DECISIONS.md#k-62)).
 - `MAIL_FROM` SPF/DKIM doğrulanmış domain'le aynı olmalı (yukarıdaki tablo).
 - Boş `MAIL_HOST` ile `docker compose up` **bilinçli olarak durur** (sessiz mail kaybı yok).
+- **Port 465 (implicit TLS)** — ör. Stalwart'ın yalnız `submissions` dinleyicisi açıksa: `MAIL_PORT=465`,
+  `MAIL_SMTP_SSL=true`, `MAIL_SMTP_STARTTLS=false`. Alertmanager 465'te TLS'i kendisi açar
+  (`STARTTLS=false` → `smtp_require_tls: false`). Stalwart gibi sunucular gönderen adresi kimliği
+  doğrulanmış hesapla eşleştirir: `MAIL_FROM` = `MAIL_USERNAME` adresi olmalı.
+- **Yerel prod modu** aynı değişkenleri commit edilmeyen `infra/local/mail.env`'den okur (README → Yerel prod denemesi).
 
 ## 5. Alternatif: yönetilen sağlayıcı (daha az iş, daha iyi ilk deliverability)
 
@@ -95,4 +100,4 @@ SMTP değerleri olur. Kendi Postfix'inizle yönetilen sağlayıcı arasında ge�
 - DKIM key rotasyonu (6-12 ay) ve DMARC raporlarını (`rua`) düzenli izleyin.
 - Bounce yüzdesi yüksek olursa (eski adresler) gönderimi durdurup listeyi temizleyin —
   IP itibarı hızlı düşer, yavaş toparlanır.
-- Mailpit **yalnızca dev** aracıdır; prod'da kullanılmaz (mailler gerçeğe gitmez).
+- Mailpit **yalnızca dev** (ve E2E) aracıdır; prod ve yerel prod modunda kullanılmaz.

@@ -248,7 +248,8 @@ jobs:
       # Local prod mode = the same stack; all its state must stay under infra/local (never dev data).
       - name: Local prod mode renders and keeps its state in infra/local
         run: |
-          docker compose --env-file local-prod.env config > local.rendered
+          # Real SMTP settings live in the uncommitted infra/local/mail.env; any host renders.
+          MAIL_HOST=smtp.example.com docker compose --env-file local-prod.env config > local.rendered
           grep -E 'source: .*/infra/(data|secrets|logs)(/|$)' local.rendered && exit 1
           grep -q 'source: .*/infra/local/secrets' local.rendered
 

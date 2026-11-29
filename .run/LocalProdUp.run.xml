@@ -1,6 +1,6 @@
 <component name="ProjectRunConfigurationManager">
   <configuration default="false" name="LocalProdUp" type="ShConfigurationType">
-    <option name="SCRIPT_TEXT" value="docker compose --env-file local-prod.env up -d --build --wait" />
+    <option name="SCRIPT_TEXT" value="docker compose --env-file local-prod.env --env-file infra/local/mail.env up -d --build --wait" />
     <option name="INDEPENDENT_SCRIPT_PATH" value="true" />
     <option name="SCRIPT_PATH" value="" />
     <option name="SCRIPT_OPTIONS" value="" />

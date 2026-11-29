@@ -33,6 +33,8 @@ spring:
     properties:
       mail.smtp.auth: ${MAIL_SMTP_AUTH:true}
       mail.smtp.starttls.enable: ${MAIL_SMTP_STARTTLS:true}
+      # Port 465 (implicit TLS, e.g. Stalwart "submissions"): MAIL_SMTP_SSL=true + STARTTLS=false.
+      mail.smtp.ssl.enable: ${MAIL_SMTP_SSL:false}
 
 # K-41: OpenAPI docs are a dev-only tool. Both the spec endpoint and the Swagger UI
 # are disabled in prod — no API surface disclosure in deployed environments.
@@ -99,7 +101,10 @@ management:
         readiness:
           # RISK-37 traffic gate (compose healthcheck + Traefik): UP only after the startup
           # tenant passes finished (readinessState) AND the DB + Redis are reachable.
-          include: readinessState,db,redis
+          include:
+            - readinessState
+            - db
+            - redis
   info:
     env:
       enabled: false
