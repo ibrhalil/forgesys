@@ -57,7 +57,7 @@ Kurulum sonrası zorunlu satır: **587 portuna SMTP AUTH + STARTTLS** (ForgeSys
 ### Lokal dev'den gerçek gönderim (deneme için)
 
 ```bash
-docker compose up -d                       # db + redis (+ mailpit, kullanılmaz)
+docker compose up -d db redis              # yığının DB + Redis'i
 MAIL_HOST=mg.example.com MAIL_PORT=587 \
 MAIL_USERNAME=forgesys MAIL_PASSWORD=**** \
 MAIL_SMTP_AUTH=true MAIL_SMTP_STARTTLS=true \
@@ -68,7 +68,7 @@ SPRING_PROFILES_ACTIVE=dev,smtp \
 Mailpit'te denemek isterseniz env vermeden `dev,smtp` yeterli (default `localhost:1025`,
 UI: http://localhost:8025).
 
-### Prod deploy'da (docker-compose-prod)
+### Prod deploy'da (`docker-compose.yml`)
 
 Sunucudaki `.env` (REQUIRED bloğundaki mail alanları + isteğe bağlı olanlar):
 
@@ -86,7 +86,7 @@ MAIL_PASSWORD=****
   `MAIL_SMTP_SSL=true`, `MAIL_SMTP_STARTTLS=false`. Alertmanager 465'te TLS'i kendisi açar
   (`STARTTLS=false` → `smtp_require_tls: false`). Stalwart gibi sunucular gönderen adresi kimliği
   doğrulanmış hesapla eşleştirir: `MAIL_FROM` = `MAIL_USERNAME` adresi olmalı.
-- **Yerel prod modu** aynı değişkenleri commit edilmeyen `infra/local/mail.env`'den okur (README → Yerel prod denemesi).
+- **Yerel prod modu** aynı değişkenleri o makinenin `.env`'inden okur — sunucuya koymadan önce aynı satırları yerelde dene ([K-65](DECISIONS.md#k-65)). Gerçek SMTP hesabı yoksa `.env`'deki Mailpit seçeneği (`.env.example` DEVELOPER MACHINE bloğu).
 
 ## 5. Alternatif: yönetilen sağlayıcı (daha az iş, daha iyi ilk deliverability)
 
@@ -100,4 +100,4 @@ SMTP değerleri olur. Kendi Postfix'inizle yönetilen sağlayıcı arasında ge�
 - DKIM key rotasyonu (6-12 ay) ve DMARC raporlarını (`rua`) düzenli izleyin.
 - Bounce yüzdesi yüksek olursa (eski adresler) gönderimi durdurup listeyi temizleyin —
   IP itibarı hızlı düşer, yavaş toparlanır.
-- Mailpit **yalnızca dev** (ve E2E) aracıdır; prod ve yerel prod modunda kullanılmaz.
+- Mailpit **yalnızca geliştirici makinesi** aracıdır (`dev` profili: sunucuda düz `up` onu başlatmaz); E2E onu okur.

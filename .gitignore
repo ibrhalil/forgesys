@@ -80,15 +80,15 @@ frontend/test-results/
 # Keep directory placeholders, ignore runtime contents.
 # ============================================================
 
-# PostgreSQL runtime data (large, host-specific).
+# PostgreSQL runtime data (the one stack on every machine, K-66).
 infra/data/postgres/*
 !infra/data/postgres/.gitkeep
 
-# Redis runtime data (prod bind-mount only — dev uses a Docker named volume).
+# Redis runtime data.
 infra/data/redis/*
 !infra/data/redis/.gitkeep
 
-# Application log files
+# Log files: the app container's spring.log, the IDE backend's dev.log, live-backend's live.log (K-66).
 infra/logs/*
 !infra/logs/.gitkeep
 
@@ -97,8 +97,6 @@ infra/secrets/
 infra/data/traefik/
 infra/data/prometheus/
 infra/data/alertmanager/
-# Local prod mode state (local-prod.env): its own DB, secrets, certificates, logs.
-infra/local/
 
 # JWT RSA signing keys — secrets, never committed (AGENTS.md "Never" rule).
 # Dev/test auto-generates an ephemeral key pair when these are absent.

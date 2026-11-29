@@ -2,7 +2,7 @@
 
 ## Goal
 
-`docker compose -f docker-compose-prod.yml up -d` brings up the WHOLE system (TLS gateway,
+`docker compose up -d` (K-66: the one `docker-compose.yml`) brings up the WHOLE system (TLS gateway,
 app, PostgreSQL, Redis) on a fresh host with every operator input in ONE commented config
 file — no separate DevOps install guide. Then tidy `docs/`, then work the deferred items
 one at a time.
@@ -85,3 +85,6 @@ one at a time.
 - 2026-11-29 — Local prod mode added (K-62 amend): `docker compose --env-file local-prod.env up -d --build` = same stack on https://localhost, state in `infra/local/`; E2E 5/5 against it. **Deploy session (user's already-running VPS):** run local prod mode first; on the VPS check 80/443 are free (`sudo ss -ltnp`) — another web server there must be stopped or put behind/beside Traefik; then `.env` with `ACME_CA_SERVER` staging → real cert → delete this plan, repoint ROADMAP.
 - 2026-11-29 — Found during local prod check: unknown/inactive subdomain answered `400 tenant_not_found` (tenant enumeration, raw JSON on `/login`). Fixed as K-64 — answers like a tenant without that user (login → `401 auth_bad_credentials`), per-subdomain rate-limit bucket; `UnknownTenantNoEnumerationTest`, full build + E2E 5/5 green. Operator signal added: WARN log + `forgesys_tenant_unresolved_requests_total` + alert `ForgeSysTenantProbeSpike` (promtool-tested).
 - 2026-11-29 — Mail moved to the user's own Stalwart (K-62 amend 2): port 465 implicit TLS via new `MAIL_SMTP_SSL` (app + Alertmanager); local prod mode sends real mail (Mailpit overlay removed, settings in gitignored `infra/local/mail.env`). Verified live: signup verify mail + Alertmanager test alert delivered. **Deploy session:** add the MAIL_* / ALERT_EMAIL lines to the VPS `.env`; DKIM record not found under common selectors (DMARC `p=none`) — user to check Stalwart DKIM before real users.
+- 2026-11-29 — K-65: one `.env` per machine. `local-prod.env` + `infra/local/mail.env` removed; local prod mode = `docker compose -f docker-compose-prod.yml up -d --build --wait` with the developer machine's `.env` (LOCAL PROD block in `.env.example`). `STATE_DIR` now required, project names pinned (`forgesys` / `forgesys-prod`), dev compose no longer interpolates `.env`. **Deploy session:** server `.env` needs `STATE_DIR=./infra`.
+- 2026-11-29 — K-65 refined (user: no difference between local prod and prod): `STATE_DIR` and `infra/local/` removed — both use `./infra`; dev Postgres moved to Docker volume `forgesys_postgres-data`, dev logs console-only. Server `.env` needs no `STATE_DIR`.
+- 2026-11-29 — K-66: one `docker-compose.yml` for every machine (prod compose renamed, dev compose deleted, project `forgesys`, Mailpit `profiles: [dev]`, db/redis on 127.0.0.1), dev profile on the stack's `infra/secrets/`, `DEV_API_TARGET` Vite proxy, `APP_JAVA_OPTS` remote debug, `infra/tools/live-backend.sh`. **Deploy session:** server commands lose `-f docker-compose-prod.yml`; verify `DEV_API_TARGET=https://<domain>` login from a laptop and `live-backend.sh` (LIVE_SSH user in the docker group) against the server.

@@ -18,7 +18,7 @@ tests:
             exp_annotations:
               summary: ForgeSys app has been unreachable for 2 minutes
               description: >-
-                Prometheus cannot scrape app:8081. Check `docker compose -f docker-compose-prod.yml ps app`
+                Prometheus cannot scrape app:8081. Check `docker compose ps app`
                 and the app logs.
 
   - interval: 30s

@@ -1,4 +1,4 @@
-# Prometheus for the prod stack (K-43 metrics, RISK-37 alerts). Internal network only; the UI is
+# Prometheus for the stack (K-43 metrics, RISK-37 alerts). Internal network only; the UI is
 # bound to 127.0.0.1 on the host — open it through an SSH tunnel (see .env.example).
 global:
   scrape_interval: 30s

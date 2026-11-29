@@ -7,7 +7,7 @@ ForgeSys — modüler çok-kiracılı SaaS platformu: schema-per-tenant izolasyo
 ```mermaid
 flowchart LR
     B[Browser<br/>&lt;tenant&gt;.BASE_DOMAIN]
-    subgraph Prod[docker-compose-prod.yml]
+    subgraph Prod[docker-compose.yml]
         GW[Traefik<br/>:80 → :443, wildcard TLS]
         APP[Spring Boot + gömülü SPA<br/>:8080 · mgmt :8081]
         PG[(PostgreSQL 18<br/>public + tenant_* şemaları)]
@@ -26,9 +26,10 @@ flowchart LR
 ```
 
 - **Prod ([K-62](DECISIONS.md#k-62)):** yalnız Traefik `80/443` yayınlar; `BASE_DOMAIN` + `*.BASE_DOMAIN` sertifikası Let's Encrypt DNS-01 (Cloudflare). Uygulama, DB, Redis ve management portu 8081 iç ağda. Tek operatör girdisi `.env`; gizli değerler `secrets-init` ile üretilir, uygulama Spring `configtree` ile okur. Tomcat `X-Forwarded-*`'ı yalnız Traefik'ten kabul eder (istemci IP + `https`). Traefik yalnız readiness UP iken yönlendirir (açılıştaki tenant migration'ları bitmeden `503` — [RISK-37](DECISIONS.md#risk-37)). Gateway, Cloudflare token'ı ön kontrolden geçmeden başlamaz. Prometheus + Alertmanager alarmları e-postayla bildirir ([K-63](DECISIONS.md#k-63)).
-- **Dev:** Browser → Vite (`:3000`, `/api` proxy) → backend (`:8080`); `docker compose up -d` PostgreSQL + Redis + Mailpit kaldırır. Tenant'lar `<sub>.localhost:3000`.
-- **Yerel prod:** prod yığınının aynısı `localhost`'ta (`docker compose --env-file local-prod.env --env-file infra/local/mail.env up`): self-signed sertifika, gerçek SMTP (`infra/local/mail.env`, commit edilmez), tüm durum `infra/local/` (`STATE_DIR`) — dev verisinden ayrı.
-- **CI:** backend (H2) · integration (Testcontainers PG + Redis) · frontend · e2e (prod-benzeri jar) · compose (prod config, yerel prod modu durumu `infra/local/`'da, `secrets-init` idempotent, alarm kuralı birim testleri, Alertmanager config) · develop/main push'unda GHCR imajı.
+- **Tek yığın ([K-66](DECISIONS.md#k-66)):** sunucu ve geliştirici makinesi aynı `docker-compose.yml`, aynı komutlar ve aynı `infra/` düzeni; fark yalnız o makinenin `.env`'i. Geliştirici makinesinde tek veri seti: IDE backend'i (`dev`) yığının DB/Redis'ine (`127.0.0.1`) ve `infra/secrets/`'ına bağlanır; tüm yığın `https://localhost`'ta (yerel prod) aynı veriyi görür.
+- **Dev:** Browser → Vite (`:3000`, `/api` proxy) → backend. Proxy hedefi `DEV_API_TARGET` (kök `.env`): yok = IDE backend'i `:8080`; `https://localhost` = yerel yığın; `https://<sunucu>` = canlı. Hedef ayarlıyken Host/Origin hedefteki aynı tenant'a çevrilir. Tenant'lar `<sub>.localhost:3000`.
+- **Debug:** yığındaki app'e `APP_JAVA_OPTS` (JDWP `127.0.0.1:5005`, sunucuda SSH tüneliyle); son çare `infra/tools/live-backend.sh`: yerel backend sunucunun DB/Redis'ine SSH tüneliyle bağlanır (secret'lar yalnız bellekte, platform admin bootstrap kapalı, mail yalnız log). Mod tablosu: [README](../README.md#çalışma-modları).
+- **CI:** backend (H2) · integration (Testcontainers PG + Redis) · frontend · e2e (prod-benzeri jar) · compose (yalnız zorunlu `.env` ile render, Mailpit yalnız `dev` profilinde, yalnız gateway dışa açık, `secrets-init` idempotent, alarm kuralı birim testleri, Alertmanager config) · develop/main push'unda GHCR imajı.
 
 ## HTTP Request Yaşam Döngüsü
 
@@ -310,9 +311,9 @@ Aktif profil `SPRING_PROFILES_ACTIVE` (default `dev`). Tüm `forgesys.*` anahtar
 
 | Profil | Veritabanı | Kullanım | Mail |
 |--------|------------|----------|------|
-| `dev` | PostgreSQL `:5432` (default'lar gömülü) | IDE | `LogMailSender` (log'a) |
+| `dev` | Yığının PostgreSQL'i `127.0.0.1:5432` (şifre/pepper/JWT `infra/secrets/`'tan) | IDE | `LogMailSender` (log'a) |
 | `dev,smtp` | aynı | E2E / gerçek SMTP denemesi | `SmtpMailSender` → Mailpit `:1025` |
-| `prod` | PostgreSQL (compose iç ağı) | `docker-compose-prod.yml` | `SmtpMailSender` (`MAIL_HOST` boşsa açılmaz) |
+| `prod` | PostgreSQL (compose iç ağı) | `docker-compose.yml` app konteyneri | `SmtpMailSender` (`MAIL_HOST` boşsa açılmaz) |
 | `test` | H2 `MODE=PostgreSQL` | `@SpringBootTest` | `InMemoryMailSender` |
 
 - `ddl-auto=none` ZORUNLU (asla `validate` — schema-per-tenant'ta açılışta çöker); şema tamamen Flyway'de. Test istisnası: `create-drop` + `flyway.enabled=false` (H2 `JSONB`/partial index/`search_path` desteklemez → çok-kiracılık ve JSONB gerçek PG'de gated IT'lerle test edilir: `-Dforgesys.pg.it=true`).

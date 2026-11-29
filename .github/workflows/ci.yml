@@ -65,7 +65,7 @@ jobs:
 
           BACKEND_RE='^(backend|common|persistence)/|^pom\.xml$|^mvnw(\.cmd)?$|^\.github/workflows/ci\.yml$'
           FRONTEND_RE='^frontend/|^\.npmrc$|^\.nvmrc$|^\.github/workflows/ci\.yml$'
-          DOCKER_RE='^Dockerfile$|^\.dockerignore$|^docker-compose[^/]*\.yml$|^\.env\.example$|^local-prod\.env$|^infra/(gateway|secrets-init|monitoring)/|^\.github/workflows/ci\.yml$'
+          DOCKER_RE='^Dockerfile$|^\.dockerignore$|^docker-compose\.yml$|^\.env\.example$|^infra/(gateway|secrets-init|monitoring)/|^\.github/workflows/ci\.yml$'
 
           filter() { printf '%s\n' "$FILES" | grep -Eq "$1" && echo true || echo false; }
 
@@ -79,8 +79,10 @@ jobs:
             DOCKER_CHANGED=false
           fi
           # E2E (K-57) tek jar'da ikisini de paketler -> backend VEYA frontend
-          # değişince koşar (FRONTEND_RE zaten frontend/e2e/** kapsar).
-          if [ "$BACKEND_CHANGED" = true ] || [ "$FRONTEND_CHANGED" = true ]; then
+          # değişince koşar (FRONTEND_RE zaten frontend/e2e/** kapsar); K-66: DB/Redis/Mailpit
+          # aynı compose yığınından geldiği için yığın + secret üretimi değişince de.
+          if [ "$BACKEND_CHANGED" = true ] || [ "$FRONTEND_CHANGED" = true ] \
+            || [ "$(filter '^docker-compose\.yml$|^infra/(secrets-init|init-sql)/')" = true ]; then
             E2E_CHANGED=true
           else
             E2E_CHANGED=false
@@ -225,7 +227,7 @@ jobs:
   # K-57: prod-like jar topolojisinde (backend + gömülü SPA, :8080) kritik
   # kullanıcı yollarının E2E doğrulaması — required PR gate'i. Backend VEYA
   # frontend değişince koşar; docker job'unun needs'i DEĞİŞMEDİ (kardeş gate).
-  # K-62: the prod stack must render with ONLY the REQUIRED .env block filled, and the
+  # K-62: the stack must render with ONLY the REQUIRED .env block filled, and the
   # secrets bootstrap must never rewrite an existing secret (a new pepper would invalidate
   # every stored password hash).
   compose:
@@ -238,20 +240,21 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Render prod compose with the required values only
+      - name: Render the stack with the required values only
         run: |
           printf '%s\n' BASE_DOMAIN=ci.example.com ACME_EMAIL=ci@example.com \
             CLOUDFLARE_DNS_API_TOKEN=ci PLATFORM_ADMIN_EMAIL=admin@example.com \
             MAIL_HOST=smtp.example.com > ci.env
-          docker compose -f docker-compose-prod.yml --env-file ci.env config -q
+          docker compose --env-file ci.env config -q
 
-      # Local prod mode = the same stack; all its state must stay under infra/local (never dev data).
-      - name: Local prod mode renders and keeps its state in infra/local
+      # K-66: one stack for server and developer machines — a plain `up` on a server must not
+      # start Mailpit, and only the gateway may publish beyond 127.0.0.1 (DB/Redis are host-local).
+      - name: Mailpit is dev-only, only the gateway is public
         run: |
-          # Real SMTP settings live in the uncommitted infra/local/mail.env; any host renders.
-          MAIL_HOST=smtp.example.com docker compose --env-file local-prod.env config > local.rendered
-          grep -E 'source: .*/infra/(data|secrets|logs)(/|$)' local.rendered && exit 1
-          grep -q 'source: .*/infra/local/secrets' local.rendered
+          docker compose --env-file ci.env config --services | grep -qx mailpit && exit 1
+          OPEN=$(docker compose --env-file ci.env --profile dev config --format json \
+            | jq -r '[.services[] | .ports[]? | select(.host_ip != "127.0.0.1") | .published] | sort | join(" ")')
+          test "$OPEN" = "443 80" || { echo "unexpected public ports: $OPEN"; exit 1; }
 
       - name: secrets-init is idempotent
         run: |
@@ -334,18 +337,16 @@ jobs:
         working-directory: frontend
         run: npx playwright install --with-deps chromium
 
+      # K-66: the one compose stack, with a .env like a developer machine's (LOCAL block of
+      # .env.example). The jar (dev profile) reads infra/secrets/ as the runner user, but
+      # secrets-init leaves it readable only by the app UID.
       - name: Start infra (db + redis + mailpit)
-        run: docker compose up -d db redis mailpit
-
-      - name: Wait for infra health
         run: |
-          for i in $(seq 1 30); do
-            HEALTHY=$(docker compose ps --format '{{.Health}}' db redis mailpit | grep -c '^healthy$' || true)
-            if [ "$HEALTHY" -ge 3 ]; then echo "infra healthy"; exit 0; fi
-            sleep 2
-          done
-          docker compose ps
-          exit 1
+          printf '%s\n' BASE_DOMAIN=localhost ACME_EMAIL=ci@example.com \
+            CLOUDFLARE_DNS_API_TOKEN=unused-locally PLATFORM_ADMIN_EMAIL=admin@example.com \
+            MAIL_HOST=mailpit > .env
+          docker compose up -d --wait db redis mailpit || { docker compose ps -a; exit 1; }
+          sudo chmod -R a+rX infra/secrets
 
       # FULL reactor build — jar'a SPA gömmek için frontend modülü de gerekir
       # (-pl backend -am frontend'i atlar, CI backend job'undaki kasıtlı kısayol).

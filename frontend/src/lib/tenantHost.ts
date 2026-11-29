@@ -26,3 +26,14 @@ export function tenantOrigin(
 export function navigateToOrigin(url: string): void {
   window.location.assign(url);
 }
+
+/**
+ * K-66: behind the dev proxy (DEV_API_TARGET) the browser stays on `<tenant>.localhost`, whatever
+ * the target backend's BASE_DOMAIN — vite.config.ts sets VITE_DEV_BASE_DOMAIN for the dev server only.
+ */
+export function withDevBaseDomain<T extends { baseDomain: string }>(
+  config: T,
+  devBaseDomain: string | undefined = import.meta.env.VITE_DEV_BASE_DOMAIN,
+): T {
+  return devBaseDomain ? { ...config, baseDomain: devBaseDomain } : config;
+}
