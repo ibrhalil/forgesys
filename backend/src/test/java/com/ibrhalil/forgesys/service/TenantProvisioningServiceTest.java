@@ -4,6 +4,7 @@ import com.ibrhalil.forgesys.config.RbacSeeder;
 import com.ibrhalil.forgesys.dto.CompanyRegisterRequest;
 import com.ibrhalil.forgesys.dto.CompanyRegisterResponse;
 import com.ibrhalil.forgesys.dto.CompanyVerifyResponse;
+import com.ibrhalil.forgesys.dto.SubdomainRules;
 import com.ibrhalil.forgesys.entity.Company;
 import com.ibrhalil.forgesys.entity.CompanyStatus;
 import com.ibrhalil.forgesys.entity.Plan;
@@ -54,6 +55,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -181,6 +183,21 @@ class TenantProvisioningServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode").isEqualTo(ErrorCode.COMPANY_SUBDOMAIN_TAKEN);
 
+        verify(mailSender, never()).send(any(MailMessage.class));
+    }
+
+    @Test
+    void createPendingCompany_reservedSubdomain_throwsSubdomainReservedBeforeAnyLookup() {
+        for (String reserved : SubdomainRules.RESERVED) {
+            CompanyRegisterRequest request = new CompanyRegisterRequest(
+                    "Gebze Klübü", reserved, "ali@gmail.com", "secret-pw", "Ali", "Yılmaz");
+
+            assertThatThrownBy(() -> service.createPendingCompany(request))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode").isEqualTo(ErrorCode.COMPANY_SUBDOMAIN_RESERVED);
+        }
+
+        verifyNoInteractions(companyRepository);
         verify(mailSender, never()).send(any(MailMessage.class));
     }
 

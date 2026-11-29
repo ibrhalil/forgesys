@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { isPlatformHost } from '../lib/tenantHost';
 
 interface TenantState {
   tenantId: string | null;
@@ -6,19 +7,26 @@ interface TenantState {
   clearTenantId: () => void;
 }
 
+/**
+ * Dev subdomain detection (`<tenant>.localhost`). Real domains are NOT guessed here: a multi-label
+ * BASE_DOMAIN (app.example.com) would be misread as tenant "app" — pages that need the host's
+ * tenant use lib/tenantHost with the server's baseDomain (K-62). `admin.localhost` is the platform
+ * console, never a tenant.
+ */
+export function devTenantFromHostname(hostname: string): string | null {
+  if (hostname.endsWith('.localhost') && !isPlatformHost(hostname)) {
+    return hostname.replace('.localhost', '');
+  }
+  return null;
+}
+
 function resolveInitialTenant(): string | null {
   // 1. localStorage override
   const stored = localStorage.getItem('sf_tenant_id');
   if (stored) return stored;
 
-  // 2. Dev subdomain detection (`<tenant>.localhost`). Real domains are NOT guessed here:
-  // a multi-label BASE_DOMAIN (app.example.com) would be misread as tenant "app" — pages
-  // that need the host's tenant use lib/tenantHost with the server's baseDomain (K-62).
-  const hostname = window.location.hostname;
-  if (hostname.endsWith('.localhost')) {
-    return hostname.replace('.localhost', '');
-  }
-  return null;
+  // 2. Dev subdomain
+  return devTenantFromHostname(window.location.hostname);
 }
 
 export const useTenantStore = create<TenantState>((set) => ({

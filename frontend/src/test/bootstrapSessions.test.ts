@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { bootstrapSessions, isPlatformSurface } from '../app/bootstrapSessions';
+import { bootstrapSessions } from '../app/bootstrapSessions';
 import { useAuthStore } from '../store/authStore';
 import { usePlatformAuthStore } from '../store/platformAuthStore';
 
 /**
- * Mount-time session probing is surface-scoped: a tenant page never calls the
- * platform /me (bare-host cookies → guaranteed 401 + refresh) and vice versa.
+ * Mount-time session probing is surface-scoped (the surface is the host: admin.<baseDomain> is the
+ * platform console): a tenant page never calls the platform /me (other-origin cookies →
+ * guaranteed 401 + refresh) and vice versa.
  */
 describe('bootstrapSessions', () => {
   const tenantFetchMe = vi.fn(async () => {});
@@ -24,24 +25,16 @@ describe('bootstrapSessions', () => {
     usePlatformAuthStore.setState(initialPlatform, true);
   });
 
-  it.each(['/', '/login', '/users/42', '/platformer'])('tenant surface %s probes only the tenant session', (path) => {
-    bootstrapSessions(path);
+  it('a tenant or bare host probes only the tenant session', () => {
+    bootstrapSessions(false);
     expect(tenantFetchMe).toHaveBeenCalledTimes(1);
     expect(platformFetchMe).not.toHaveBeenCalled();
   });
 
-  it.each(['/platform', '/platform/login', '/platform/companies/7'])(
-    'platform surface %s probes only the platform session and releases the tenant spinner',
-    (path) => {
-      bootstrapSessions(path);
-      expect(platformFetchMe).toHaveBeenCalledTimes(1);
-      expect(tenantFetchMe).not.toHaveBeenCalled();
-      expect(useAuthStore.getState().isLoading).toBe(false);
-    },
-  );
-
-  it('matches /platform as a path segment, not a prefix string', () => {
-    expect(isPlatformSurface('/platform')).toBe(true);
-    expect(isPlatformSurface('/platformer')).toBe(false);
+  it('the platform host probes only the platform session and releases the tenant spinner', () => {
+    bootstrapSessions(true);
+    expect(platformFetchMe).toHaveBeenCalledTimes(1);
+    expect(tenantFetchMe).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().isLoading).toBe(false);
   });
 });

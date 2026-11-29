@@ -5,7 +5,10 @@
 # whole guide). A missing required .env value stops `up` with a message naming it.
 #
 #   docker compose up -d --build --wait     # whole stack (server, or local prod on https://localhost)
-#   docker compose up -d db redis mailpit   # dev: only the dependencies, backend runs in the IDE
+#   TLS: the built-in gateway (Traefik) runs only with COMPOSE_PROFILES=gateway (.env.example). With
+#   your own Traefik on the same host leave that profile out: the app carries Traefik labels and is
+#   reached over the forgesys-net network (K-62 amend 4, README "Kendi Traefik'inle").
+#   docker compose up -d db redis           # dev: only the dependencies, backend runs in the IDE
 #
 # Secrets (DB password, pepper, JWT keys, first platform admin password) are generated
 # once by `secrets-init` into infra/secrets/ — back up infra/secrets/ + infra/data/.
@@ -206,7 +209,7 @@ services:
       # Tenants live at <tenant>.BASE_DOMAIN; mailed links + platform switch use APP_BASE_URL.
       - BASE_DOMAIN=${BASE_DOMAIN:?Set BASE_DOMAIN in .env (e.g. app.example.com)}
       - APP_BASE_URL=https://${BASE_DOMAIN}
-      - PLATFORM_ADMIN_EMAIL=${PLATFORM_ADMIN_EMAIL:?Set PLATFORM_ADMIN_EMAIL in .env (first platform console login)}
+      - PLATFORM_ADMIN_EMAIL=${PLATFORM_ADMIN_EMAIL:-${SYSTEM_EMAIL:?Set SYSTEM_EMAIL in .env (the system address, default of admin login, ACME, alerts and mail From)}}
       # Optional externalized overlay: drop application-prod.yaml into infra/config/.
       - SPRING_CONFIG_ADDITIONAL_LOCATION=optional:file:/config/
       - LOGGING_FILE_PATH=/app/logs
@@ -217,7 +220,7 @@ services:
       - MAIL_PORT=${MAIL_PORT:-587}
       - MAIL_USERNAME=${MAIL_USERNAME:-}
       - MAIL_PASSWORD=${MAIL_PASSWORD:-}
-      - MAIL_FROM=${MAIL_FROM:-ForgeSys <no-reply@${BASE_DOMAIN}>}
+      - MAIL_FROM=${MAIL_FROM:-ForgeSys <${SYSTEM_EMAIL:?Set SYSTEM_EMAIL in .env (the system address, default of admin login, ACME, alerts and mail From)}>}
       - MAIL_SMTP_AUTH=${MAIL_SMTP_AUTH:-true}
       - MAIL_SMTP_STARTTLS=${MAIL_SMTP_STARTTLS:-true}
       - MAIL_SMTP_SSL=${MAIL_SMTP_SSL:-false}
@@ -236,6 +239,25 @@ services:
       - ALL
     networks:
       - forgesys-net
+    # Own Traefik (Docker provider, K-62 amend 4): routes BASE_DOMAIN + *.BASE_DOMAIN here, same
+    # readiness gate as infra/gateway/dynamic.yml. Inert when nothing reads Docker labels. Traefik
+    # must join the forgesys_forgesys-net network; it also supplies TLS (wildcard DNS-01) and the
+    # HTTP redirect. TRAEFIK_ENTRYPOINT / TRAEFIK_CERTRESOLVER: .env.example.
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=forgesys_forgesys-net
+      - traefik.http.routers.forgesys.rule=Host(`${BASE_DOMAIN}`) || HostRegexp(`^[^.]+\.${BASE_DOMAIN}$$`)
+      - traefik.http.routers.forgesys.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.forgesys.tls=true
+      - traefik.http.routers.forgesys.tls.certresolver=${TRAEFIK_CERTRESOLVER:-}
+      - traefik.http.routers.forgesys.tls.domains[0].main=${BASE_DOMAIN}
+      - traefik.http.routers.forgesys.tls.domains[0].sans=*.${BASE_DOMAIN}
+      - traefik.http.routers.forgesys.service=forgesys
+      - traefik.http.services.forgesys.loadbalancer.server.port=8080
+      - traefik.http.services.forgesys.loadbalancer.healthcheck.path=/actuator/health/readiness
+      - traefik.http.services.forgesys.loadbalancer.healthcheck.port=8081
+      - traefik.http.services.forgesys.loadbalancer.healthcheck.interval=5s
+      - traefik.http.services.forgesys.loadbalancer.healthcheck.timeout=3s
     # Readiness, not plain health (RISK-37): stays DOWN until the per-tenant startup passes
     # (migrations, module sync, RBAC seed) have finished.
     healthcheck:
@@ -261,11 +283,12 @@ services:
   gateway-preflight:
     image: curlimages/curl:8.23.0
     container_name: forgesys-gateway-preflight
+    profiles: [gateway]
     restart: "no"
     entrypoint: ["sh", "/preflight.sh"]
     environment:
       BASE_DOMAIN: ${BASE_DOMAIN}
-      CF_DNS_API_TOKEN: ${CLOUDFLARE_DNS_API_TOKEN}
+      CF_DNS_API_TOKEN: ${CLOUDFLARE_DNS_API_TOKEN:-}
     volumes:
       - ./infra/gateway/preflight.sh:/preflight.sh:ro
     security_opt:
@@ -279,6 +302,7 @@ services:
   gateway:
     image: traefik:v3.8.0
     container_name: forgesys-gateway
+    profiles: [gateway]
     restart: unless-stopped
     command:
       - --global.checknewversion=false
@@ -293,13 +317,14 @@ services:
       - --entrypoints.websecure.http.tls.certresolver=letsencrypt
       - --entrypoints.websecure.http.tls.domains[0].main=${BASE_DOMAIN}
       - --entrypoints.websecure.http.tls.domains[0].sans=*.${BASE_DOMAIN}
-      - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL:?Set ACME_EMAIL in .env (Let's Encrypt expiry notices)}
+      - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL:-${SYSTEM_EMAIL:?Set SYSTEM_EMAIL in .env (the system address, default of admin login, ACME, alerts and mail From)}}
       - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
       - --certificatesresolvers.letsencrypt.acme.caserver=${ACME_CA_SERVER:-https://acme-v02.api.letsencrypt.org/directory}
       - --certificatesresolvers.letsencrypt.acme.dnschallenge.provider=cloudflare
       - --certificatesresolvers.letsencrypt.acme.dnschallenge.resolvers=1.1.1.1:53,1.0.0.1:53
     environment:
-      CF_DNS_API_TOKEN: ${CLOUDFLARE_DNS_API_TOKEN:?Set CLOUDFLARE_DNS_API_TOKEN in .env (Zone.DNS edit token)}
+      # Empty is caught by gateway-preflight (Compose validates profile-disabled services too).
+      CF_DNS_API_TOKEN: ${CLOUDFLARE_DNS_API_TOKEN:-}
     ports:
       - "80:80"
       - "443:443"
@@ -383,12 +408,13 @@ services:
     restart: unless-stopped
     entrypoint: ["sh", "/etc/alertmanager/entrypoint.sh"]
     environment:
-      ALERT_EMAIL: ${ALERT_EMAIL:-}
+      # No colon: unset -> SYSTEM_EMAIL, set but empty -> alert mails off (UI only).
+      ALERT_EMAIL: ${ALERT_EMAIL-${SYSTEM_EMAIL:?Set SYSTEM_EMAIL in .env (the system address, default of admin login, ACME, alerts and mail From)}}
       MAIL_HOST: ${MAIL_HOST}
       MAIL_PORT: ${MAIL_PORT:-587}
       MAIL_USERNAME: ${MAIL_USERNAME:-}
       MAIL_PASSWORD: ${MAIL_PASSWORD:-}
-      MAIL_FROM: ${MAIL_FROM:-ForgeSys <no-reply@${BASE_DOMAIN}>}
+      MAIL_FROM: ${MAIL_FROM:-ForgeSys <${SYSTEM_EMAIL:?Set SYSTEM_EMAIL in .env (the system address, default of admin login, ACME, alerts and mail From)}>}
       MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-true}
       MAIL_SMTP_STARTTLS: ${MAIL_SMTP_STARTTLS:-true}
       MAIL_SMTP_SSL: ${MAIL_SMTP_SSL:-false}
@@ -424,7 +450,8 @@ services:
 
   # Dev-only catch-all SMTP + web UI (K-53). Profile `dev`: a plain `up` never starts it (not on
   # a server); naming it (`up -d db redis mailpit`) or COMPOSE_PROFILES=dev in .env does. Used
-  # by E2E and the IDE backend with `dev,smtp`, or by the app container with MAIL_HOST=mailpit.
+  # by E2E (it sets MAIL_* itself: dev's mail defaults point at the real server) or by the app
+  # container with MAIL_HOST=mailpit.
   # 127.0.0.1 only: the mailbox holds raw verification tokens.
   mailpit:
     image: axllent/mailpit:v1.31

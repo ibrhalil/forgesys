@@ -1,9 +1,27 @@
 spring:
   config:
-    # K-66: the stack's generated secrets (DB password, pepper, JWT keys, platform admin password),
-    # repo-root-relative like the paths below — the IDE backend shares the stack's DB and sessions.
-    # Imported values beat the defaults in this file; env vars beat both.
-    import: optional:configtree:infra/secrets/
+    # K-66: the machine's root .env (the file the stack's Compose reads; the IDE backend is a plain JVM
+    # and would otherwise never see it — plain KEY=value lines, no quotes/backslashes, they are read as
+    # .properties) and the stack's generated secrets (DB password, pepper, JWT keys, platform admin
+    # password). Both repo-root-relative like the paths below — the IDE backend shares the stack's DB
+    # and sessions. Later entries win; imported values beat the defaults in this file; env vars beat all.
+    import:
+      - optional:file:.env[.properties]
+      - optional:configtree:infra/secrets/
+  mail:
+    # K-62 amend 6: defaults of the project's own mail server (implicit TLS on 465, login as the
+    # system address). dev SENDS real mail only when a password exists — MAIL_PASSWORD in .env (import
+    # above) or infra/secrets/spring/mail/password, which wins — and otherwise logs (LogMailSender); the
+    # `smtp` profile forces SMTP regardless (E2E: MAIL_HOST=localhost MAIL_PORT=1025 MAIL_SMTP_AUTH=false
+    # MAIL_SMTP_SSL=false MAIL_USERNAME= points it at Mailpit). Never stack `smtp` on prod or test.
+    host: ${MAIL_HOST:mail.aydn.dev}
+    port: ${MAIL_PORT:465}
+    username: ${MAIL_USERNAME:forgesys@aydn.dev}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${MAIL_SMTP_AUTH:true}
+      mail.smtp.starttls.enable: ${MAIL_SMTP_STARTTLS:false}
+      mail.smtp.ssl.enable: ${MAIL_SMTP_SSL:true}
   datasource:
     # jsonb columns bind as JSON via @JdbcTypeCode (K-61) — no stringtype URL flag needed.
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/forgesys}
@@ -66,6 +84,6 @@ forgesys:
     # before the stack has generated one.
     platform-admin:
       enabled: ${FORGESYS_BOOTSTRAP_PLATFORM_ADMIN_ENABLED:true}
-      email: ${FORGESYS_BOOTSTRAP_PLATFORM_ADMIN_EMAIL:platform-admin@forgesys.dev}
+      email: ${FORGESYS_BOOTSTRAP_PLATFORM_ADMIN_EMAIL:forgesys@aydn.dev}
       password: ${FORGESYS_BOOTSTRAP_PLATFORM_ADMIN_PASSWORD:change-me-platform-admin}
       display-name: ${FORGESYS_BOOTSTRAP_PLATFORM_ADMIN_DISPLAY_NAME:Platform Admin}

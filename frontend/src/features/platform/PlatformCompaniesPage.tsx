@@ -47,7 +47,7 @@ export function PlatformCompaniesPage() {
       sortKey: 'name',
       filter: { field: 'name', control: 'text' },
       hideable: false,
-      render: (c) => <Link to={`/platform/companies/${c.id}`} className="font-medium text-main transition-colors hover:text-accent">{c.name}</Link>,
+      render: (c) => <Link to={`/companies/${c.id}`} className="font-medium text-main transition-colors hover:text-accent">{c.name}</Link>,
     },
     {
       key: 'subdomain',
@@ -112,7 +112,7 @@ export function PlatformCompaniesPage() {
         }
         actions={(c) => (
           <Link
-            to={`/platform/companies/${c.id}`}
+            to={`/companies/${c.id}`}
             className="text-sm font-medium text-accent transition-colors hover:text-accent-blue"
           >
             {t('common.view')}

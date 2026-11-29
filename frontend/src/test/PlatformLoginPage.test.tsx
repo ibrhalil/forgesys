@@ -14,10 +14,10 @@ import { useLocaleStore } from '../store/localeStore';
 
 function renderPage() {
   return render(
-    <MemoryRouter initialEntries={['/platform/login']}>
+    <MemoryRouter initialEntries={['/login']}>
       <Routes>
-        <Route path="/platform/login" element={<PlatformLoginPage />} />
-        <Route path="/platform" element={<div>CONSOLE</div>} />
+        <Route path="/login" element={<PlatformLoginPage />} />
+        <Route path="/" element={<div>CONSOLE</div>} />
       </Routes>
     </MemoryRouter>,
   );

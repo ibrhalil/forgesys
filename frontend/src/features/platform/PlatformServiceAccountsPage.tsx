@@ -81,7 +81,7 @@ export function PlatformServiceAccountsPage() {
       title={t('platform.nav.serviceAccounts')}
       description={t('platform.svc.desc')}
       actions={
-        <Button variant="primary" onClick={() => navigate('/platform/service-accounts/new')}>
+        <Button variant="primary" onClick={() => navigate('/service-accounts/new')}>
           <LuPlus size={16} />
           {t('platform.svc.create')}
         </Button>

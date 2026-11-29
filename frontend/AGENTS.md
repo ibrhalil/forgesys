@@ -45,7 +45,7 @@ npm run build     # tsc -b && vite build -> dist/
 ## Auth & tenant context (critical)
 
 - Access/refresh tokens are **httpOnly cookies** — JS never reads them. `lib/api.ts` transparently refreshes once on 401 (concurrent 401s coalesce) and retries; failed refresh -> `sessionExpiredHandler` -> `/login` redirect.
-- Every tenant request carries `X-Tenant-ID` (`tenantStore`: localStorage `sf_tenant_id` or subdomain). **Platform requests (`/api/v1/platform/**`) NEVER carry it** — parallel session via `platformAuthStore` + `platformApi.ts`, separate cookies (path-scoped), platform login at `/platform/login` (bare host).
+- Every tenant request carries `X-Tenant-ID` (`tenantStore`: localStorage `sf_tenant_id` or subdomain). **Platform requests (`/api/v1/platform/**`) NEVER carry it** — parallel session via `platformAuthStore` + `platformApi.ts`, separate cookies (path-scoped), platform console on its own host `admin.<baseDomain>` with root-level routes (`/login`, `/companies`, …); `lib/tenantHost.isPlatformHost(hostname)` picks the route table + session bootstrap, other hosts redirect `/platform/*` there (K-67).
 - `authStore.hasAuthority('iam:user:write')` gates tenant UI; `platformAuthStore.hasAuthority('platform:company:read')` gates platform UI; the backend enforces the real security.
 - Global `QueryClient` `mutations.onError` -> `notifyApiError` toast (skips field-level `fields[]` + 401); `extractFieldErrors(err)` for inline form errors.
 

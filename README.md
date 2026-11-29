@@ -32,7 +32,7 @@ Her makinede **tek Docker yığını** (`docker-compose.yml`), **tek ayar dosyas
 
 | Mod | Ne için | Nasıl açılır | Backend | Veri | Mail |
 |-----|---------|--------------|---------|------|------|
-| **dev** | Günlük geliştirme | `docker compose up -d db redis mailpit` + IDE (`dev` profili) + `npm run dev` | IDE `:8080` | `infra/` | Konsola log (`dev,smtp` → Mailpit) |
+| **dev** | Günlük geliştirme | `docker compose up -d db redis` + IDE (`dev` profili) + `npm run dev` | IDE `:8080` | `infra/` | Mail şifresi varsa gerçek SMTP (`mail.aydn.dev:465`), yoksa log (şifre: `.env`'de `MAIL_PASSWORD`, IDE backend'i yeniden başlat) |
 | **yalnız frontend** | Backend'i açmadan arayüz | `.env`'de `DEV_API_TARGET` + `npm run dev` | yerel yığın veya sunucu | hedefinki | hedefinki |
 | **yerel prod** | Sunucuya çıkmadan prova | `docker compose up -d --build --wait` → https://localhost | Docker (`prod` profili) | `infra/` | `.env`: gerçek SMTP veya Mailpit |
 | **prod** | Sunucu | aynı komut | Docker (`prod` profili) | sunucunun `infra/`'sı | Gerçek SMTP |
@@ -48,22 +48,88 @@ Spring profilleri: [ARCHITECTURE.md](docs/ARCHITECTURE.md#konfigürasyon-profill
 Tek yapılandırma dosyası `.env`; kurulum adımları dosyanın başında yazılı ([`.env.example`](.env.example)).
 
 ```bash
-cp .env.example .env        # yalnız REQUIRED bloğu: domain, ACME e-postası, Cloudflare token, admin e-postası, SMTP
+cp .env.example .env        # REQUIRED bloğu: domain, sistem e-postası (SYSTEM_EMAIL), SMTP + TLS bloğundan A ya da B
 docker compose up -d --build --wait
 ```
 
-Traefik `BASE_DOMAIN` + `*.BASE_DOMAIN` wildcard sertifikasını (Let's Encrypt, Cloudflare DNS-01) kendisi alır — token önce ön kontrolden geçer. DB şifresi, pepper, JWT anahtarları ve ilk platform admin şifresi ilk açılışta `infra/secrets/`'a üretilir. Prometheus + Alertmanager alarmları `ALERT_EMAIL`'e yollar (arayüzler yalnız SSH tüneliyle). **Yedek:** `infra/secrets/` + `infra/data/`. Ayrıntı: [K-62](docs/DECISIONS.md#k-62), [K-63](docs/DECISIONS.md#k-63).
+**TLS — iki yol** ([K-62 amend 4](docs/DECISIONS.md#k-62)):
+- **A) Yığındaki Traefik** (`COMPOSE_PROFILES=gateway`): `BASE_DOMAIN` + `*.BASE_DOMAIN` wildcard sertifikasını (Let's Encrypt, Cloudflare DNS-01) kendisi alır, 80/443'ü yayınlar — token önce ön kontrolden geçer.
+- **B) Kendi Traefik'in** (aynı sunucuda): `gateway` profilini ve Cloudflare token'ı `.env`'e koyma → [Kendi Traefik'inle](#kendi-traefikinle).
+
+DB şifresi, pepper, JWT anahtarları ve ilk platform admin şifresi ilk açılışta `infra/secrets/`'a üretilir. Prometheus + Alertmanager alarmları `ALERT_EMAIL`'e yollar (arayüzler yalnız SSH tüneliyle). **Yedek:** `infra/secrets/` + `infra/data/`. Ayrıntı: [K-62](docs/DECISIONS.md#k-62), [K-63](docs/DECISIONS.md#k-63).
+
+### Kendi Traefik'inle
+
+Yığındaki gateway açılmaz; uygulama `forgesys_forgesys-net` ağında `8080` (uygulama) ve `8081` (readiness) portlarını yalnız iç ağa açar. Senin Traefik'in şunları yapar: TLS (`BASE_DOMAIN` + `*.BASE_DOMAIN` wildcard), HTTP→HTTPS yönlendirme, isteği **Host başlığı değişmeden** uygulamaya iletme. Uygulama `X-Forwarded-*`'a yalnız Docker iç ağ aralıklarından güvenir, bu yüzden Traefik'in o ağa bağlanması gerekir.
+
+1. DNS (Cloudflare, "DNS only"): `A <BASE_DOMAIN>` ve `A *.<BASE_DOMAIN>` → sunucu IP'si. `BASE_DOMAIN` için ana alan adının kendisini değil bir alt alan seç (proje varsayılanı `forgesys.aydn.dev`): tenant'lar `acme.forgesys.aydn.dev` olur ve `*.aydn.dev` sertifikan bunu **kapsamaz** (wildcard yalnız tek etiket). Bir üstteki `*.aydn.dev` DNS kaydı da `acme.forgesys.aydn.dev`'e ulaşmaz (`forgesys.aydn.dev` adı varken altı wildcard'dan çözülmez), bu yüzden `*.forgesys.aydn.dev` kaydı ayrıca gerekir.
+2. `.env`: `BASE_DOMAIN=...`, `COMPOSE_PROFILES` ve `CLOUDFLARE_DNS_API_TOKEN` satırları yok; Traefik'inde entrypoint adın `websecure` değilse `TRAEFIK_ENTRYPOINT`, sertifika çözümleyicinin adı için `TRAEFIK_CERTRESOLVER` (static config'teki `certificatesResolvers:` altındaki ad; DNS-01 olmalı).
+3. Önce `docker compose up -d --build --wait` (ağı oluşturur), sonra Traefik'i o ağa bağla. Traefik'in compose'unda kalıcı hali:
+   ```yaml
+   services:
+     traefik:
+       networks: [<mevcut ağların>, forgesys]
+   networks:
+     forgesys: { external: true, name: forgesys_forgesys-net }
+   ```
+   (Tek seferlik deneme: `docker network connect forgesys_forgesys-net <traefik-container>`; container yeniden oluşunca gider.)
+4. **Docker provider** kullanıyorsan app'in label'ları yeter (Traefik v3 söz dizimi; `traefik.enable` istiyorsa dahil). **File provider** kullanıyorsan dynamic dosyana ekle:
+   ```yaml
+   http:
+     routers:
+       forgesys:
+         rule: "Host(`<BASE_DOMAIN>`) || HostRegexp(`^[^.]+\\.<BASE_DOMAIN kaçışlı>$`)"
+         entryPoints: [websecure]
+         service: forgesys
+         tls:
+           certResolver: <çözümleyici>
+           domains: [{ main: "<BASE_DOMAIN>", sans: ["*.<BASE_DOMAIN>"] }]
+     services:
+       forgesys:
+         loadBalancer:
+           servers: [{ url: "http://forgesys-app:8080" }]
+           healthCheck: { path: /actuator/health/readiness, port: 8081, interval: 5s, timeout: 3s }
+   ```
+5. Kontrol: `https://admin.<BASE_DOMAIN>/login` (platform konsolu) açılıyor, Traefik log'unda sertifika hatası yok. Platform konsolu ve API'si **yalnız** `admin.<BASE_DOMAIN>`'de çalışır (başka host'ta API 404, eski `/platform/*` linkleri oraya yönlenir); `admin` tenant adı olarak alınamaz. Ek DNS/sertifika gerekmez, `*.<BASE_DOMAIN>` kapsar.
+6. İsteğe bağlı: konsolu yalnız kendi ağından (ör. Tailscale `100.64.0.0/10`) açmak için Traefik'inde `admin.<BASE_DOMAIN>` için ayrı, **yüksek öncelikli** bir router + `ipAllowList` ekle (öncelik şart: wildcard kuralı daha uzun olduğu için aksi hâlde onu geçer). Örnek (file provider; sunucuda denenmeli):
+   ```yaml
+   http:
+     routers:
+       forgesys-admin:
+         rule: "Host(`admin.<BASE_DOMAIN>`)"
+         priority: 10000
+         entryPoints: [websecure]
+         service: forgesys@docker      # app'in label'larının oluşturduğu servis
+         middlewares: [forgesys-admin-ips]
+         tls: {}
+     middlewares:
+       forgesys-admin-ips:
+         ipAllowList: { sourceRange: ["100.64.0.0/10"] }
+   ```
+
+`<x>.<BASE_DOMAIN>` biçimindeki **her ad** tenant sayılır ve ForgeSys'e gider (wildcard kuralı daha uzun olduğu için başka servisin kuralını geçer). `BASE_DOMAIN`'in altına başka servis koyma; diğer servislerin `aydn.dev`'in başka adlarında (ör. `mail.aydn.dev`) kalır.
+
+### Platform admin şifresi
+
+İlk şifre `infra/secrets/forgesys/bootstrap/platform-admin/password` dosyasında (loglanmaz). Unutulduysa, hesap kilitlendiyse ya da dosyadakiyle uyuşmuyorsa (hesap şifre üretilmeden önce açıldıysa olur) tek komut:
+
+```bash
+infra/tools/reset-platform-admin.sh              # yeni şifreyi sorar (en az 12 karakter)
+infra/tools/reset-platform-admin.sh --generate   # rastgele üretir, bir kez ekrana yazar
+```
+
+Çalışan yığın yeniden başlamaz. Komut şifreyi yukarıdaki dosyaya yazar (dosya her zaman güncel kalır), tek seferlik bir uygulama container'ında admin'in şifresini değiştirir, hesabı açar/kilidini kaldırır ve **tüm platform oturumlarını kapatır**. Şifre ortam değişkeni, argüman ya da log olarak geçmez; başarısızsa eski dosya geri yazılır. Güncel kodla build edilmiş imaj gerekir (`docker compose up -d --build`). Ayrıntı: [K-62 amend 5](docs/DECISIONS.md#k-62).
 
 ### Yerel prod denemesi
 
-Sunucuya çıkmadan önce **aynı yığın** (Traefik TLS, `prod` profili, üretilen secret'lar, readiness kapısı, izleme) bu makinede, dev ile aynı veriyle:
+Sunucuya çıkmadan önce **aynı yığın** (Traefik TLS, `prod` profili, üretilen secret'lar, readiness kapısı, izleme) bu makinede, dev ile aynı veriyle. `.env`'de `COMPOSE_PROFILES=gateway` olmalı (yığındaki Traefik; gerçek SMTP yerine Mailpit denenecekse `gateway,dev` — `.env.example` sonundaki DEVELOPER MACHINE bloğu):
 
 ```bash
 docker compose up -d --build --wait   # https://localhost (tarayıcının sertifika uyarısını geç)
 docker compose --profile dev down     # her şeyi durdur (Mailpit dahil; veri infra/'da kalır)
 ```
 
-Sunucudan farkı yalnız domain (`localhost`) ve sertifika (self-signed). `.env`'de gerçek SMTP varsa mailler gerçek adreslere gider; Mailpit seçeneğiyle hiçbir mail makineden çıkmaz. Platform konsolu: https://localhost/platform/login (`PLATFORM_ADMIN_EMAIL`; ilk şifre `infra/secrets/forgesys/bootstrap/platform-admin/password`).
+Sunucudan farkı yalnız domain (`localhost`) ve sertifika (self-signed). `.env`'de gerçek SMTP varsa mailler gerçek adreslere gider; Mailpit seçeneğiyle hiçbir mail makineden çıkmaz. Platform konsolu: https://admin.localhost/login (tarayıcı `*.localhost`'u kendisi çözer; `SYSTEM_EMAIL`, ya da `PLATFORM_ADMIN_EMAIL` verildiyse o; ilk şifre `infra/secrets/forgesys/bootstrap/platform-admin/password`).
 
 ### Remote debug
 
@@ -83,18 +149,18 @@ Canlıdaki bir hata yerelde üretilemiyorsa: bu makinedeki backend sunucunun ver
 
 Ön koşullar: JDK 21, Docker (Compose v2), Node 24.19 (`.nvmrc`; `nvm use`).
 
-Bir kez: `cp .env.example .env` ve dosyanın sonundaki DEVELOPER MACHINE satırlarını uygula (`BASE_DOMAIN=localhost`, sahte ACME/Cloudflare; mail için gerçek SMTP hesabı ya da Mailpit seçeneği).
+Bir kez: `cp .env.example .env` ve dosyanın sonundaki DEVELOPER MACHINE satırlarını uygula (`BASE_DOMAIN=localhost`, sahte Cloudflare token; `SYSTEM_EMAIL` olduğu gibi kalır; mail için gerçek SMTP hesabı ya da Mailpit seçeneği).
 
 ```bash
 ./mvnw clean install                      # tüm modüller + testler (H2 — Docker gerekmez)
-docker compose up -d db redis mailpit     # PostgreSQL + Redis + Mailpit (http://localhost:8025)
+docker compose up -d db redis             # PostgreSQL + Redis (Mailpit yalnız E2E için: `docker compose up -d mailpit`)
 # Backend: ForgeSysApplication'ı IDE'den çalıştır (dev profili) — veya: ./mvnw -pl backend spring-boot:run
 cd frontend && npm ci && npm run dev      # http://localhost:3000 (/api -> :8080 proxy)
 ```
 
 - **IntelliJ:** hazır çalıştırma yapılandırmaları `.run/` altında; hangisi ne zaman: [`.run/README.md`](.run/README.md)
 - Tenant'lar `http://<şirket>.localhost:3000` adresinde; kayıt: http://localhost:3000/register
-- Platform konsolu: http://localhost:3000/platform/login (`platform-admin@forgesys.dev` veya `PLATFORM_ADMIN_EMAIL`; şifre `infra/secrets/forgesys/bootstrap/platform-admin/password`)
+- Platform konsolu: http://admin.localhost:3000/login (`forgesys@aydn.dev`, dev ve prod'da aynı kurucu hesap; şifre `infra/secrets/forgesys/bootstrap/platform-admin/password`)
 - Swagger UI (yalnız dev): http://localhost:8080/swagger-ui.html
 - DB: `localhost:5432` (`forgesys` / `forgeadmin` / şifre `infra/secrets/spring/datasource/password`) · Redis: `localhost:6379` — ikisi de yalnız `127.0.0.1`
 - Backend log'u: `infra/logs/dev.log` (yığındaki uygulamanınki `spring.log`)

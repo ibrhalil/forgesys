@@ -59,7 +59,8 @@ public class SubdomainSuggestionService {
     }
 
     public boolean isAvailable(String subdomain) {
-        return isValidSubdomain(subdomain) && companyRepository.findBySubdomain(subdomain).isEmpty();
+        return isValidSubdomain(subdomain) && !SubdomainRules.isReserved(subdomain)
+                && companyRepository.findBySubdomain(subdomain).isEmpty();
     }
 
     String slugify(String name) {

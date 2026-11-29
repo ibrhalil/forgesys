@@ -13,6 +13,8 @@ import {PLATFORM_ROUTES} from './PlatformRoutes.ts';
 import {PlatformShell} from '../features/platform/PlatformShell';
 import {RequirePlatformPermission} from '../features/platform/RequirePlatformPermission';
 import {PlatformLoginPage} from '../features/platform/PlatformLoginPage';
+import {PlatformHostRedirect} from '../features/platform/PlatformHostRedirect';
+import {isPlatformHost} from '../lib/tenantHost';
 import {LoginPage} from '../features/auth/LoginPage';
 import {RegisterPage} from '../features/auth/RegisterPage';
 import {VerifyTenantPage} from '../features/auth/VerifyTenantPage';
@@ -86,16 +88,108 @@ const queryClient = new QueryClient({
   },
 });
 
+function TenantRoutes() {
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage/>}/>
+      <Route path="/register" element={<RegisterPage/>}/>
+      <Route path="/verify-tenant" element={<VerifyTenantPage/>}/>
+      <Route path="/verify-email" element={<VerifyEmailPage/>}/>
+      <Route path="/forgot-password" element={<ForgotPasswordPage/>}/>
+      <Route path="/reset-password" element={<ResetPasswordPage/>}/>
+
+      {/* K-67: the console moved to admin.<baseDomain>; old /platform/* links follow it. */}
+      <Route path="/platform/*" element={<PlatformHostRedirect/>}/>
+
+      <Route
+        path="/"
+        element={
+          <RequireAuth>
+            <AppShell/>
+          </RequireAuth>
+        }
+      >
+        {SHELL_ROUTES.map(({path, index, Component, authority}) => {
+          const element = authority ? (
+            <RequirePermission authority={authority}>
+              <Component/>
+            </RequirePermission>
+          ) : (
+            <Component/>
+          );
+          return index ? (
+            <Route key="__index__" index element={element}/>
+          ) : (
+            <Route key={path} path={path} element={element}/>
+          );
+        })}
+      </Route>
+
+      {import.meta.env.DEV && DemoLayout && (
+        <Route path="/demo" element={<DemoLayout />}>
+          {ThemeDemoPage && <Route path="themes" element={<ThemeDemoPage />} />}
+          {DataTableDemoPage && <Route path="datatable" element={<DataTableDemoPage />} />}
+          {BadgeDemoPage && <Route path="badge" element={<BadgeDemoPage />} />}
+          {ButtonDemoPage && <Route path="button" element={<ButtonDemoPage />} />}
+          {FormDemoPage && <Route path="form" element={<FormDemoPage />} />}
+          {ModalDemoPage && <Route path="modal" element={<ModalDemoPage />} />}
+          {RowMenuDemoPage && <Route path="rowmenu" element={<RowMenuDemoPage />} />}
+          {ListPagePatternDemo && <Route path="patterns/list" element={<ListPagePatternDemo />} />}
+          {DetailPagePatternDemo && <Route path="patterns/detail" element={<DetailPagePatternDemo />} />}
+          {FormModalPatternDemo && <Route path="patterns/form" element={<FormModalPatternDemo />} />}
+          {DashboardPatternDemo && <Route path="patterns/dashboard" element={<DashboardPatternDemo />} />}
+          {MasterDetailPatternDemo && <Route path="patterns/master-detail" element={<MasterDetailPatternDemo />} />}
+        </Route>
+      )}
+
+      <Route path="*" element={<Navigate to="/" replace/>}/>
+    </Routes>
+  );
+}
+
+/** K-50 platform console on its own host (admin.<baseDomain>, K-67): root-level routes. */
+function PlatformConsoleRoutes() {
+  return (
+    <Routes>
+      <Route path="/login" element={<PlatformLoginPage/>}/>
+      <Route
+        path="/"
+        element={
+          <RequirePlatformAuth>
+            <PlatformShell/>
+          </RequirePlatformAuth>
+        }
+      >
+        <Route index element={<Navigate to="companies" replace/>}/>
+        {PLATFORM_ROUTES.map(({path, Component, authority}) => {
+          const element = authority ? (
+            <RequirePlatformPermission authority={authority}>
+              <Component/>
+            </RequirePlatformPermission>
+          ) : (
+            <Component/>
+          );
+          return <Route key={path} path={path} element={element}/>;
+        })}
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace/>}/>
+    </Routes>
+  );
+}
+
 export default function App() {
   // Primitive/action selectors only — subscribing to the whole store would re-render
   // the provider tree on every authStore write.
   const isLoading = useAuthStore((s) => s.isLoading);
   const {t} = useT();
 
-  // Only the current surface's session (tenant vs /platform) is probed on mount.
+  // The host fixes the surface for the page's lifetime: admin.<baseDomain> = platform console.
+  const platformHost = isPlatformHost(window.location.hostname);
+
+  // Only the current surface's session (tenant vs platform console) is probed on mount.
   useEffect(() => {
-    bootstrapSessions(window.location.pathname);
-  }, []);
+    bootstrapSessions(platformHost);
+  }, [platformHost]);
 
   // K-50 F6 switch handoff: the platform console opens the tenant URL with a
   // one-time ?switchCode= — consumed (and stripped from the address) on mount.
@@ -115,80 +209,7 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <Routes>
-          <Route path="/login" element={<LoginPage/>}/>
-          <Route path="/register" element={<RegisterPage/>}/>
-          <Route path="/verify-tenant" element={<VerifyTenantPage/>}/>
-          <Route path="/verify-email" element={<VerifyEmailPage/>}/>
-          <Route path="/forgot-password" element={<ForgotPasswordPage/>}/>
-          <Route path="/reset-password" element={<ResetPasswordPage/>}/>
-
-          {/* K-50 platform console — its own shell/guards/auth store, outside the tenant RequireAuth. */}
-          <Route path="/platform/login" element={<PlatformLoginPage/>}/>
-          <Route
-            path="/platform"
-            element={
-              <RequirePlatformAuth>
-                <PlatformShell/>
-              </RequirePlatformAuth>
-            }
-          >
-            <Route index element={<Navigate to="companies" replace/>}/>
-            {PLATFORM_ROUTES.map(({path, Component, authority}) => {
-              const element = authority ? (
-                <RequirePlatformPermission authority={authority}>
-                  <Component/>
-                </RequirePlatformPermission>
-              ) : (
-                <Component/>
-              );
-              return <Route key={path} path={path} element={element}/>;
-            })}
-          </Route>
-
-          <Route
-            path="/"
-            element={
-              <RequireAuth>
-                <AppShell/>
-              </RequireAuth>
-            }
-          >
-            {SHELL_ROUTES.map(({path, index, Component, authority}) => {
-              const element = authority ? (
-                <RequirePermission authority={authority}>
-                  <Component/>
-                </RequirePermission>
-              ) : (
-                <Component/>
-              );
-              return index ? (
-                <Route key="__index__" index element={element}/>
-              ) : (
-                <Route key={path} path={path} element={element}/>
-              );
-            })}
-          </Route>
-
-          {import.meta.env.DEV && DemoLayout && (
-            <Route path="/demo" element={<DemoLayout />}>
-              {ThemeDemoPage && <Route path="themes" element={<ThemeDemoPage />} />}
-              {DataTableDemoPage && <Route path="datatable" element={<DataTableDemoPage />} />}
-              {BadgeDemoPage && <Route path="badge" element={<BadgeDemoPage />} />}
-              {ButtonDemoPage && <Route path="button" element={<ButtonDemoPage />} />}
-              {FormDemoPage && <Route path="form" element={<FormDemoPage />} />}
-              {ModalDemoPage && <Route path="modal" element={<ModalDemoPage />} />}
-              {RowMenuDemoPage && <Route path="rowmenu" element={<RowMenuDemoPage />} />}
-              {ListPagePatternDemo && <Route path="patterns/list" element={<ListPagePatternDemo />} />}
-              {DetailPagePatternDemo && <Route path="patterns/detail" element={<DetailPagePatternDemo />} />}
-              {FormModalPatternDemo && <Route path="patterns/form" element={<FormModalPatternDemo />} />}
-              {DashboardPatternDemo && <Route path="patterns/dashboard" element={<DashboardPatternDemo />} />}
-              {MasterDetailPatternDemo && <Route path="patterns/master-detail" element={<MasterDetailPatternDemo />} />}
-            </Route>
-          )}
-
-          <Route path="*" element={<Navigate to="/" replace/>}/>
-        </Routes>
+        {platformHost ? <PlatformConsoleRoutes/> : <TenantRoutes/>}
       </BrowserRouter>
     </QueryClientProvider>
   );

@@ -64,7 +64,7 @@ forgesys:
     # Outgoing mail (user lifecycle + mail epic). Prod sends via SMTP (SmtpMailSender,
     # spring.mail.* in application-prod.yaml); dev logs (LogMailSender); test collects
     # in memory (InMemoryMailSender). From must be RFC 822 ("Name <addr>").
-    from: ${MAIL_FROM:ForgeSys <no-reply@forgessy.local>}
+    from: ${MAIL_FROM:ForgeSys <forgesys@aydn.dev>}
     # Template language for all recipients until per-user preferences exist (tr|en).
     default-language: ${MAIL_DEFAULT_LANGUAGE:tr}
     # Optional filesystem override for the mail templates. Single git source is

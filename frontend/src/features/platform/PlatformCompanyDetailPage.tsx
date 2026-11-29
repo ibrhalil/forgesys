@@ -186,7 +186,7 @@ export function PlatformCompanyDetailPage() {
     <Page
       breadcrumb={[
         { label: t('platform.console') },
-        { label: t('platform.nav.companies'), to: '/platform/companies' },
+        { label: t('platform.nav.companies'), to: '/companies' },
         { label: company.name },
       ]}
       title={company.name}

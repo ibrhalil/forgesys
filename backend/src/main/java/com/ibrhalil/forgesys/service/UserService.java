@@ -110,6 +110,7 @@ public class UserService {
     private final CustomUserDetailsService customUserDetailsService;
     private final LastAdminGuard lastAdminGuard;
     private final UserTokenService userTokenService;
+    @SuppressWarnings("SpringJavaInjectionPointsAutowiringInspection") // IDE only, see MailSenderSelection
     private final MailSender mailSender;
     private final MailLinkBuilder mailLinkBuilder;
     private final CompanyRepository companyRepository;

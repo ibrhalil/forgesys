@@ -5,6 +5,7 @@ import com.ibrhalil.forgesys.config.RbacSeeder;
 import com.ibrhalil.forgesys.dto.CompanyRegisterRequest;
 import com.ibrhalil.forgesys.dto.CompanyRegisterResponse;
 import com.ibrhalil.forgesys.dto.CompanyVerifyResponse;
+import com.ibrhalil.forgesys.dto.SubdomainRules;
 import com.ibrhalil.forgesys.entity.Company;
 import com.ibrhalil.forgesys.entity.CompanyStatus;
 import com.ibrhalil.forgesys.entity.Plan;
@@ -72,6 +73,7 @@ public class TenantProvisioningService {
     private final TenantMigrationSupport tenantMigrationSupport;
     private final ModuleActivationService moduleActivationService;
     private final TenantSampleDataService sampleDataService;
+    @SuppressWarnings("SpringJavaInjectionPointsAutowiringInspection") // IDE only, see MailSenderSelection
     private final MailSender mailSender;
     // Optional: RbacSeeder is @Profile("!test") — absent in tests, which never exercise provisioning.
     private final ObjectProvider<RbacSeeder> rbacSeederProvider;
@@ -257,6 +259,9 @@ public class TenantProvisioningService {
     }
 
     private void validateUnique(String subdomain, String schemaName) {
+        if (SubdomainRules.isReserved(subdomain)) {
+            throw new BusinessException(ErrorCode.COMPANY_SUBDOMAIN_RESERVED);
+        }
         if (companyRepository.findBySubdomain(subdomain).isPresent()) {
             throw new BusinessException(ErrorCode.COMPANY_SUBDOMAIN_TAKEN);
         }

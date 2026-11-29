@@ -8,9 +8,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 /**
- * K-53 sender selection: {@code dev} → Log, {@code dev,smtp} / {@code prod} → Smtp,
- * {@code test} → InMemory. The {@code smtp} companion profile opts dev into real SMTP
- * (Mailpit by default); LogMailSender must step aside when it is stacked.
+ * K-53 / K-62 amend 6 sender selection: {@code prod} and {@code dev,smtp} → Smtp, {@code test} →
+ * InMemory, {@code dev} → Log until a mail password is configured, then Smtp. No password, no real mail.
  */
 class MailSenderProfileSelectionTest {
 
@@ -21,8 +20,8 @@ class MailSenderProfileSelectionTest {
             .withUserConfiguration(SmtpMailSender.class, LogMailSender.class, InMemoryMailSender.class);
 
     @Test
-    void devActivatesLogSender() {
-        runner.withPropertyValues("spring.profiles.active=dev")
+    void devWithoutAMailPasswordLogs() {
+        runner.withPropertyValues("spring.profiles.active=dev", "spring.mail.host=mail.example.com")
                 .run(ctx -> {
                     assertThat(ctx).hasSingleBean(LogMailSender.class);
                     assertThat(ctx).doesNotHaveBean(SmtpMailSender.class);
@@ -31,7 +30,28 @@ class MailSenderProfileSelectionTest {
     }
 
     @Test
-    void devWithSmtpCompanionActivatesSmtpSenderInsteadOfLog() {
+    void devWithABlankMailPasswordStillLogs() {
+        // e.g. live-backend.sh blanks SPRING_MAIL_PASSWORD so a local password file cannot mail real users
+        runner.withPropertyValues("spring.profiles.active=dev", "spring.mail.host=mail.example.com", "spring.mail.password= ")
+                .run(ctx -> {
+                    assertThat(ctx).hasSingleBean(LogMailSender.class);
+                    assertThat(ctx).doesNotHaveBean(SmtpMailSender.class);
+                });
+    }
+
+    @Test
+    void devWithAMailPasswordSendsOverSmtpWithoutAnySmtpProfile() {
+        runner.withPropertyValues("spring.profiles.active=dev", "spring.mail.host=mail.example.com", "spring.mail.password=secret")
+                .run(ctx -> {
+                    assertThat(ctx).hasSingleBean(SmtpMailSender.class);
+                    assertThat(ctx).doesNotHaveBean(LogMailSender.class);
+                    assertThat(ctx).doesNotHaveBean(InMemoryMailSender.class);
+                });
+    }
+
+    @Test
+    void devWithSmtpCompanionSendsOverSmtpEvenWithoutAPassword() {
+        // E2E: Mailpit needs no login, so the explicit profile must not depend on a password
         runner.withPropertyValues("spring.profiles.active=dev,smtp", "spring.mail.host=localhost")
                 .run(ctx -> {
                     assertThat(ctx).hasSingleBean(SmtpMailSender.class);
@@ -52,6 +72,16 @@ class MailSenderProfileSelectionTest {
     @Test
     void testActivatesInMemorySender() {
         runner.withPropertyValues("spring.profiles.active=test")
+                .run(ctx -> {
+                    assertThat(ctx).hasSingleBean(InMemoryMailSender.class);
+                    assertThat(ctx).doesNotHaveBean(SmtpMailSender.class);
+                    assertThat(ctx).doesNotHaveBean(LogMailSender.class);
+                });
+    }
+
+    @Test
+    void testNeverSendsRealMailEvenWithAPasswordSet() {
+        runner.withPropertyValues("spring.profiles.active=test", "spring.mail.host=mail.example.com", "spring.mail.password=secret")
                 .run(ctx -> {
                     assertThat(ctx).hasSingleBean(InMemoryMailSender.class);
                     assertThat(ctx).doesNotHaveBean(SmtpMailSender.class);

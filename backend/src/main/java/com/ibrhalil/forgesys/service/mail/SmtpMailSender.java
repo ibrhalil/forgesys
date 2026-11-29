@@ -1,7 +1,7 @@
 package com.ibrhalil.forgesys.service.mail;
 
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.annotation.Profile;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -12,8 +12,8 @@ import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 
 /**
- * {@link MailSender} for the {@code prod} profile and the opt-in {@code smtp}
- * companion profile ({@code dev,smtp} — K-53) — real SMTP via
+ * {@link MailSender} for {@code prod}, the explicit {@code smtp} companion profile and {@code dev}
+ * once a mail password is configured ({@link MailSenderSelection}, K-53 / K-62 amend 6) — real SMTP via
  * {@code JavaMailSender} (provider-agnostic: anything that speaks
  * {@code spring.mail.*}). Fail-fast at startup when {@code spring.mail.host}
  * is unset, fail-loud on send errors (the caller's tx rolls back — a silently
@@ -22,7 +22,7 @@ import jakarta.mail.internet.MimeMessage;
  */
 @Slf4j
 @Component
-@Profile("prod | smtp")
+@Conditional(MailSenderSelection.Smtp.class)
 public class SmtpMailSender implements MailSender {
 
     private final JavaMailSender javaMailSender;
@@ -32,6 +32,10 @@ public class SmtpMailSender implements MailSender {
     @Value("${spring.mail.host:}")
     private String mailHost;
 
+    @Value("${spring.mail.port:}")
+    private String mailPort;
+
+    @SuppressWarnings("SpringJavaInjectionPointsAutowiringInspection") // JavaMailSender comes from Boot's MailSenderAutoConfiguration
     public SmtpMailSender(JavaMailSender javaMailSender, MailTemplateRenderer renderer, MailProperties properties) {
         this.javaMailSender = javaMailSender;
         this.renderer = renderer;
@@ -42,8 +46,9 @@ public class SmtpMailSender implements MailSender {
     void verifyConfigured() {
         if (mailHost == null || mailHost.isBlank()) {
             throw new IllegalStateException(
-                    "SmtpMailSender (prod) requires spring.mail.host — set the MAIL_HOST env var");
+                    "SmtpMailSender requires spring.mail.host — set the MAIL_HOST env var");
         }
+        log.info("Mail: real SMTP via {}:{}", mailHost, mailPort);
     }
 
     @Override

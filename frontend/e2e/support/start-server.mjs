@@ -20,6 +20,15 @@ const server = spawn('java', ['-jar', 'backend/target/forgesys-backend.jar'], {
   env: {
     ...process.env,
     SPRING_PROFILES_ACTIVE: 'dev,smtp',
+    // dev's mail defaults point at the real mail server (K-62 amend 6): E2E always targets Mailpit,
+    // whatever MAIL_* the developer's shell exports.
+    MAIL_HOST: 'localhost',
+    MAIL_PORT: '1025',
+    MAIL_SMTP_AUTH: 'false',
+    MAIL_SMTP_SSL: 'false',
+    MAIL_SMTP_STARTTLS: 'false',
+    MAIL_USERNAME: '',
+    MAIL_PASSWORD: '',
     SERVER_PORT: PORT,
     APP_BASE_URL: `http://localhost:${PORT}`,
     SPRING_DATASOURCE_URL: `jdbc:postgresql://localhost:5432/${DB}`,

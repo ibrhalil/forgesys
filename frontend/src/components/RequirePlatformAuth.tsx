@@ -7,7 +7,7 @@ interface RequirePlatformAuthProps {
   children: React.ReactNode;
 }
 
-/** Platform-console twin of {@link RequireAuth}: gates the /platform subtree on the platform session. */
+/** Platform-console twin of {@link RequireAuth}: gates the console (admin host) on the platform session. */
 export function RequirePlatformAuth({ children }: RequirePlatformAuthProps) {
   const isAuthenticated = usePlatformAuthStore((s) => s.isAuthenticated);
   const isLoading = usePlatformAuthStore((s) => s.isLoading);
@@ -24,7 +24,7 @@ export function RequirePlatformAuth({ children }: RequirePlatformAuthProps) {
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/platform/login" state={{ from: location }} replace />;
+    return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
   return <>{children}</>;

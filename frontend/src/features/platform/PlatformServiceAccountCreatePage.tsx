@@ -54,7 +54,7 @@ export function PlatformServiceAccountCreatePage() {
     <Page
       breadcrumb={[
         { label: t('platform.console') },
-        { label: t('platform.nav.serviceAccounts'), to: '/platform/service-accounts' },
+        { label: t('platform.nav.serviceAccounts'), to: '/service-accounts' },
         { label: t('platform.svc.createTitle') },
       ]}
       title={t('platform.svc.createTitle')}
@@ -94,7 +94,7 @@ export function PlatformServiceAccountCreatePage() {
           />
         </form>
         <div className="mt-4 flex justify-end gap-3">
-          <Button variant="secondary" onClick={() => navigate('/platform/service-accounts')} disabled={create.isPending}>
+          <Button variant="secondary" onClick={() => navigate('/service-accounts')} disabled={create.isPending}>
             {t('common.cancel')}
           </Button>
           <Button
@@ -109,7 +109,7 @@ export function PlatformServiceAccountCreatePage() {
         </div>
       </DetailPanel>
 
-      <RawKeyModal rawKey={rawKey} onClose={() => { setRawKey(null); navigate('/platform/service-accounts'); }} />
+      <RawKeyModal rawKey={rawKey} onClose={() => { setRawKey(null); navigate('/service-accounts'); }} />
     </Page>
   );
 }
