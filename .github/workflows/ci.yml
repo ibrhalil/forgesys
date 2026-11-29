@@ -348,8 +348,16 @@ jobs:
 
       # FULL reactor build — jar'a SPA gömmek için frontend modülü de gerekir
       # (-pl backend -am frontend'i atlar, CI backend job'undaki kasıtlı kısayol).
+      # Retry transient Central fetch failures; -U on retries because Maven caches
+      # the "not found" result in ~/.m2 and would not re-attempt it otherwise.
       - name: Build jar (full reactor)
-        run: ./mvnw --no-transfer-progress clean package -DskipTests
+        run: |
+          for attempt in 1 2 3; do
+            UPDATE=""; [ "$attempt" -gt 1 ] && UPDATE="-U"
+            ./mvnw --no-transfer-progress $UPDATE clean package -DskipTests && exit 0
+            echo "build attempt $attempt failed; retrying in 15s"; sleep 15
+          done
+          exit 1
 
       # CI=true: webServer reuse yok, retry 1, trace on-first-retry.
       - name: Run E2E
