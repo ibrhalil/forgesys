@@ -26,67 +26,81 @@ Kalan işler: [`docs/ROADMAP.md`](docs/ROADMAP.md) · Kararlar: [`docs/DECISIONS
 
 Java 21 · Spring Boot 4.2 · Hibernate 7 · PostgreSQL 18 · Redis 8 · Flyway · React 19 + TypeScript + Vite 8 + Tailwind 4 · Traefik 3 (prod TLS) · Docker Compose.
 
+## Çalışma modları
+
+Her makinede **tek Docker yığını** (`docker-compose.yml`), **tek ayar dosyası** (kökteki `.env`) ve **tek veri seti** (`infra/`). Sunucu ile geliştirici makinesinin farkı yalnız `.env`'deki birkaç satır ([`.env.example`](.env.example) sonundaki DEVELOPER MACHINE bloğu) — [K-65](docs/DECISIONS.md#k-65), [K-66](docs/DECISIONS.md#k-66). IDE'deki backend de yığının veritabanını ve `infra/secrets/`'ını kullanır: modlar arasında geçince veriler ve oturumlar aynı kalır.
+
+| Mod | Ne için | Nasıl açılır | Backend | Veri | Mail |
+|-----|---------|--------------|---------|------|------|
+| **dev** | Günlük geliştirme | `docker compose up -d db redis mailpit` + IDE (`dev` profili) + `npm run dev` | IDE `:8080` | `infra/` | Konsola log (`dev,smtp` → Mailpit) |
+| **yalnız frontend** | Backend'i açmadan arayüz | `.env`'de `DEV_API_TARGET` + `npm run dev` | yerel yığın veya sunucu | hedefinki | hedefinki |
+| **yerel prod** | Sunucuya çıkmadan prova | `docker compose up -d --build --wait` → https://localhost | Docker (`prod` profili) | `infra/` | `.env`: gerçek SMTP veya Mailpit |
+| **prod** | Sunucu | aynı komut | Docker (`prod` profili) | sunucunun `infra/`'sı | Gerçek SMTP |
+| **remote debug** | Çalışan uygulamayı debug | `.env`'de `APP_JAVA_OPTS` + IntelliJ **RemoteDebug** | Docker | — | — |
+| **canlı veriyle** | Yerelde bulunamayan canlı hata (son çare) | `infra/tools/live-backend.sh` + `npm run dev` | bu makine, sunucunun DB/Redis'i | **canlı** | Yalnız log |
+| **e2e** | Uçtan uca test | `npm run e2e` (jar `:8090`) | jar | aynı Postgres'te ayrı `forgesys_e2e` | Mailpit |
+| **test** | Birim/entegrasyon testleri | `./mvnw clean install` | — | H2 (bellek) | Bellekte |
+
+Spring profilleri: [ARCHITECTURE.md](docs/ARCHITECTURE.md#konfigürasyon-profilleri).
+
 ## Production
 
 Tek yapılandırma dosyası `.env`; kurulum adımları dosyanın başında yazılı ([`.env.example`](.env.example)).
 
 ```bash
 cp .env.example .env        # yalnız REQUIRED bloğu: domain, ACME e-postası, Cloudflare token, admin e-postası, SMTP
-docker compose -f docker-compose-prod.yml up -d --build
+docker compose up -d --build --wait
 ```
 
 Traefik `BASE_DOMAIN` + `*.BASE_DOMAIN` wildcard sertifikasını (Let's Encrypt, Cloudflare DNS-01) kendisi alır — token önce ön kontrolden geçer. DB şifresi, pepper, JWT anahtarları ve ilk platform admin şifresi ilk açılışta `infra/secrets/`'a üretilir. Prometheus + Alertmanager alarmları `ALERT_EMAIL`'e yollar (arayüzler yalnız SSH tüneliyle). **Yedek:** `infra/secrets/` + `infra/data/`. Ayrıntı: [K-62](docs/DECISIONS.md#k-62), [K-63](docs/DECISIONS.md#k-63).
 
 ### Yerel prod denemesi
 
-Sunucuya çıkmadan önce **aynı prod yığını** (Traefik TLS, `prod` profili, üretilen secret'lar, readiness kapısı, izleme) bu makinede; `.env` gerekmez ([`local-prod.env`](local-prod.env)). Mail **gerçek** SMTP'den gider — ayarlar commit edilmeyen `infra/local/mail.env`'de (ilk kurulumda bir kez oluştur):
+Sunucuya çıkmadan önce **aynı yığın** (Traefik TLS, `prod` profili, üretilen secret'lar, readiness kapısı, izleme) bu makinede, dev ile aynı veriyle:
 
 ```bash
-# infra/local/mail.env — örnek: port 465 (implicit TLS) sunucu
-MAIL_HOST=mail.example.com
-MAIL_PORT=465
-MAIL_SMTP_SSL=true
-MAIL_SMTP_STARTTLS=false
-MAIL_USERNAME=app@example.com
-MAIL_PASSWORD=...
-MAIL_FROM=ForgeSys <app@example.com>   # SMTP hesabının kendi adresi
-ALERT_EMAIL=app@example.com             # Prometheus alarm alıcısı (boş = yalnız arayüz)
+docker compose up -d --build --wait   # https://localhost (tarayıcının sertifika uyarısını geç)
+docker compose --profile dev down     # her şeyi durdur (Mailpit dahil; veri infra/'da kalır)
 ```
 
-```bash
-docker compose --env-file local-prod.env --env-file infra/local/mail.env up -d --build --wait   # https://localhost
-docker compose --env-file local-prod.env --env-file infra/local/mail.env down                   # durdur (veri infra/local/'da kalır)
-```
+Sunucudan farkı yalnız domain (`localhost`) ve sertifika (self-signed). `.env`'de gerçek SMTP varsa mailler gerçek adreslere gider; Mailpit seçeneğiyle hiçbir mail makineden çıkmaz. Platform konsolu: https://localhost/platform/login (`PLATFORM_ADMIN_EMAIL`; ilk şifre `infra/secrets/forgesys/bootstrap/platform-admin/password`).
 
-Sunucudan farkı yalnız domain (`localhost`) ve sertifika (self-signed). Mailler gerçek adreslere gider — E2E bu yığına karşı koşmaz (Mailpit okur), kendi modunda koşar (aşağıda). Tüm durum `infra/local/`'da — dev veritabanına dokunmaz, dev ortamıyla aynı anda çalışabilir. Platform konsolu: https://localhost/platform/login (`platform-admin@forgesys.dev` / `change-me-platform-admin`). Sıfırlamak: `down` + `rm -rf infra/local` (Linux'ta `sudo`).
+### Remote debug
+
+`.env`'de `APP_JAVA_OPTS` satırını aç ([`.env.example`](.env.example)), `docker compose up -d app`, IntelliJ'de **RemoteDebug** (`localhost:5005`). Sunucuda önce `ssh -L 5005:127.0.0.1:5005 <sunucu>`. Durduran (suspend) bir breakpoint o isteği bütün kullanıcılar için bekletir — sunucuda log yazan (suspend etmeyen) breakpoint kullan; iş bitince satırı kapatıp `up -d app`.
+
+### Canlı veriyle debug (son çare)
+
+Canlıdaki bir hata yerelde üretilemiyorsa: bu makinedeki backend sunucunun veritabanı ve Redis'iyle çalışır, frontend ve debugger yerelde.
+
+1. `.env`'e `LIVE_SSH=kullanici@sunucu` (kullanıcı `docker` çalıştırabilmeli).
+2. Sunucudaki sürümü derle: `git checkout <deploy edilen commit>` + **No Test Build** — daha yeni bir migration canlı veriye uygulanır.
+3. IDE backend'ini durdur, **LiveBackend**'i çalıştır (veya `infra/tools/live-backend.sh`), sunucu adını yazarak onayla. Sonra `npm run dev` → `http://<tenant>.localhost:3000`, debugger **LiveBackendDebug** (`localhost:5006`).
+
+**Tam bağlantıdır:** açılıştaki migration'lar ve her yazma canlıya gider. Sunucunun DB şifresi ve pepper'ı SSH ile yalnız bellekte tutulur; platform admin bootstrap kapalı, mailler gönderilmez (yalnız log); log `infra/logs/live.log` (canlı veri içerir — iş bitince sil). Yalnız DB istemcisi için: `ssh -L 15432:127.0.0.1:5432 <sunucu>` → `localhost:15432`, şifre `ssh <sunucu> docker exec forgesys-app cat /run/secrets/forgesys/spring/datasource/password`.
 
 ## Geliştirme ortamı
 
 Ön koşullar: JDK 21, Docker (Compose v2), Node 24.19 (`.nvmrc`; `nvm use`).
 
+Bir kez: `cp .env.example .env` ve dosyanın sonundaki DEVELOPER MACHINE satırlarını uygula (`BASE_DOMAIN=localhost`, sahte ACME/Cloudflare; mail için gerçek SMTP hesabı ya da Mailpit seçeneği).
+
 ```bash
-./mvnw clean install                 # tüm modüller + testler (H2 — Docker gerekmez)
-docker compose up -d                 # PostgreSQL + Redis + Mailpit (http://localhost:8025)
+./mvnw clean install                      # tüm modüller + testler (H2 — Docker gerekmez)
+docker compose up -d db redis mailpit     # PostgreSQL + Redis + Mailpit (http://localhost:8025)
 # Backend: ForgeSysApplication'ı IDE'den çalıştır (dev profili) — veya: ./mvnw -pl backend spring-boot:run
-cd frontend && npm ci && npm run dev # http://localhost:3000 (/api -> :8080 proxy)
+cd frontend && npm ci && npm run dev      # http://localhost:3000 (/api -> :8080 proxy)
 ```
 
 - **IntelliJ:** hazır çalıştırma yapılandırmaları `.run/` altında; hangisi ne zaman: [`.run/README.md`](.run/README.md)
 - Tenant'lar `http://<şirket>.localhost:3000` adresinde; kayıt: http://localhost:3000/register
-- Platform konsolu: http://localhost:3000/platform/login (`platform-admin@forgesys.dev` / `change-me-platform-admin`)
+- Platform konsolu: http://localhost:3000/platform/login (`platform-admin@forgesys.dev` veya `PLATFORM_ADMIN_EMAIL`; şifre `infra/secrets/forgesys/bootstrap/platform-admin/password`)
 - Swagger UI (yalnız dev): http://localhost:8080/swagger-ui.html
-- DB: `localhost:5432` (`forgesys` / `forgeadmin` / `forgepassword`) · Redis: `localhost:6379`
+- DB: `localhost:5432` (`forgesys` / `forgeadmin` / şifre `infra/secrets/spring/datasource/password`) · Redis: `localhost:6379` — ikisi de yalnız `127.0.0.1`
+- Backend log'u: `infra/logs/dev.log` (yığındaki uygulamanınki `spring.log`)
+- Frontend'i başka bir backend'e bağlamak: `.env`'de `DEV_API_TARGET=https://localhost` (yerel yığın) veya `https://<sunucu domaini>`; boş = IDE backend'i. Tarayıcı yine `<şirket>.localhost:3000`'de kalır.
 
-### Profiller
-
-| Profil | DB | Kullanım |
-|--------|----|---------|
-| `dev` (varsayılan) | PostgreSQL (localhost default'ları gömülü) | IDE; mail konsola loglanır |
-| `dev,smtp` | aynı | Gerçek SMTP → Mailpit (E2E bunu kullanır) |
-| `prod` | PostgreSQL | `docker-compose-prod.yml` |
-| `test` | H2 (`MODE=PostgreSQL`) | `@SpringBootTest` |
-
-Profil ayrıntıları: [ARCHITECTURE.md](docs/ARCHITECTURE.md#konfigürasyon-profilleri). Mail şablonları `infra/templates/mail/` (TR/EN); SPF/DKIM notları: [`docs/MAIL_RUNBOOK.md`](docs/MAIL_RUNBOOK.md).
+Mail şablonları `infra/templates/mail/` (TR/EN); SPF/DKIM notları: [`docs/MAIL_RUNBOOK.md`](docs/MAIL_RUNBOOK.md).
 
 ## Build komutları
 
@@ -110,7 +124,7 @@ npm run build       # tsc -b && vite build
 
 ### E2E (Playwright)
 
-Prod benzeri tek jar (gömülü SPA) üzerinde signup / oturum / şifre sıfırlama / modül CRUD; mailler Mailpit'ten okunur. Jar **kendi portunda (`:8090`) ve her çalıştırmada sıfırdan kurulan `forgesys_e2e` veritabanıyla** başlar — dev veritabanına ve `:8080`'deki dev sunucuna dokunmaz. Her spec kendi tenant'ını açar.
+Prod benzeri tek jar (gömülü SPA) üzerinde signup / oturum / şifre sıfırlama / modül CRUD; mailler Mailpit'ten okunur. Jar **kendi portunda (`:8090`) ve her çalıştırmada sıfırdan kurulan `forgesys_e2e` veritabanıyla** (yığının Postgres'inde) başlar — makinenin ana veritabanına ve `:8080`'deki dev sunucuna dokunmaz. Her spec kendi tenant'ını açar.
 
 ```bash
 docker compose up -d db redis mailpit
@@ -129,8 +143,9 @@ Tüm endpoint'ler `/api/v1/*` altında; hatalar tek tip `ApiErrorResponse` (`cod
 
 ## Sorun giderme
 
-- **Port kullanımda (8080 / 3000 / 5432; yerel prod ve sunucu: 80 / 443)** → `lsof -i :8080` · sunucuda `sudo ss -ltnp | grep -E ':(80|443) '`
-- **DB'yi sıfırlamak** → `docker compose down && rm -rf infra/data/postgres && docker compose up -d` (şema Flyway ile baştan kurulur)
+- **Port kullanımda (8080 / 3000 / 5432 / 6379; yerel prod ve sunucu: 80 / 443)** → `lsof -i :8080` · sunucuda `sudo ss -ltnp | grep -E ':(80|443) '`
+- **Makinedeki veriyi sıfırlamak** → `docker compose --profile dev down && rm -rf infra/data infra/secrets infra/logs` (Linux'ta `sudo`), sonra yeniden `up` (şema Flyway ile baştan kurulur, secret'lar yeniden üretilir)
+- **Linux'ta IDE backend'i `infra/secrets`'ı okuyamıyor / `infra/logs`'a yazamıyor** → dosyalar konteyner UID'lerine ait (macOS/Windows'ta sorun yok); `LOGGING_FILE_NAME=` ile log dosyasını kapat, secret'lar için `sudo chmod -R a+rX infra/secrets` (her `up` sonrası)
 - **Flyway checksum hatası** → pre-1.0 migration'ları birleştirildi ([K-36](docs/DECISIONS.md#k-36)); eski yerel DB'yi yukarıdaki gibi sıfırla
 - **Jar frontend'i servis etmiyor** → `./mvnw clean install` (full reactor)
 - **Vite native binding bulunamıyor** → `nvm use` ardından `rm -rf node_modules && npm ci`

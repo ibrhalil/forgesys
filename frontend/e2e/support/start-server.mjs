@@ -1,6 +1,7 @@
 // E2E server (Playwright webServer): the prod-like jar on its OWN port and a FRESH database, so
 // test tenants never land in the dev database and a dev server on :8080 is never reused.
-// Needs the dev stack's PostgreSQL (`docker compose up -d db redis mailpit`).
+// Needs the stack's PostgreSQL + Mailpit (`docker compose up -d db redis mailpit`); the jar reads
+// the stack's DB password and keys from infra/secrets/ (dev profile, K-66).
 import { execFileSync, spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
@@ -22,6 +23,7 @@ const server = spawn('java', ['-jar', 'backend/target/forgesys-backend.jar'], {
     SERVER_PORT: PORT,
     APP_BASE_URL: `http://localhost:${PORT}`,
     SPRING_DATASOURCE_URL: `jdbc:postgresql://localhost:5432/${DB}`,
+    LOGGING_FILE_NAME: '', // console only: the output is the Playwright webServer log
   },
 })
 for (const signal of /** @type {const} */ (['SIGINT', 'SIGTERM'])) {

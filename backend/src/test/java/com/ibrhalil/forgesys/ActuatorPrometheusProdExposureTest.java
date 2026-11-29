@@ -21,7 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * (401 here — the security chain rejects first; on the port-separated prod
  * management context, which runs without the chain, it would 404 as unregistered).
  * The prod management port (8081) itself is a deployment concern
- * (docker-compose-prod.yml expose-only), not reproducible in a mock MVC test —
+ * (docker-compose.yml expose-only), not reproducible in a mock MVC test —
  * what this locks down is the endpoint set.
  */
 @SpringBootTest

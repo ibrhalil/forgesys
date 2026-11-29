@@ -1,8 +1,14 @@
 spring:
+  config:
+    # K-66: the stack's generated secrets (DB password, pepper, JWT keys, platform admin password),
+    # repo-root-relative like the paths below — the IDE backend shares the stack's DB and sessions.
+    # Imported values beat the defaults in this file; env vars beat both.
+    import: optional:configtree:infra/secrets/
   datasource:
     # jsonb columns bind as JSON via @JdbcTypeCode (K-61) — no stringtype URL flag needed.
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/forgesys}
     username: ${SPRING_DATASOURCE_USERNAME:forgeadmin}
+    # Fallback only when infra/secrets/ does not exist yet (stack never started).
     password: ${SPRING_DATASOURCE_PASSWORD:forgepassword}
     driver-class-name: org.postgresql.Driver
   jpa:
@@ -37,28 +43,27 @@ logging:
   level:
     com.ibrhalil.forgesys: DEBUG
     org.hibernate.SQL: DEBUG
-  # Human-readable logs written to ./infra/logs/spring.log (project-relative —
-  # resolves from the repo root: the IDE run config uses $ProjectFileDir$ and
-  # spring-boot-maven-plugin pins workingDirectory to the multi-module root).
-  # Set LOGGING_FILE_PATH env to override (e.g. when running outside the repo).
+  # K-66: repo-root-relative (IDE run config + spring-boot:run start at the repo root), next to
+  # the stack's spring.log under its own name. LOGGING_FILE_NAME= (empty) = console only.
   file:
-    path: ${LOGGING_FILE_PATH:infra/logs}
+    name: ${LOGGING_FILE_NAME:infra/logs/dev.log}
 
 forgesys:
   mail:
-    # K-51: repo-root-relative (same resolution as logging.file.path) — live template
+    # K-51: repo-root-relative (IDE run config + spring-boot:run start at the repo root) — live template
     # edits under infra/templates/mail show up in the platform mail-test preview
     # without a rebuild.
     templates-dir: ${MAIL_TEMPLATES_DIR:infra/templates/mail}
   security:
     cors:
       allowed-origins: ${FORGESYS_SECURITY_CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
-    # Dev-only placeholder pepper (NOT a real secret). Override with PASSWORD_PEPPER
-    # when testing against real data. Prod must never use this default.
+    # Normally from infra/secrets/ (configtree import above); this placeholder only applies
+    # before the stack has generated one. Prod must never use it.
     password-pepper: ${PASSWORD_PEPPER:dev-pepper-not-for-production}
   bootstrap:
-    # K-50: initial platform superadmin (t_platform_users, public schema). Placeholder
-    # password — never deploy to prod with it.
+    # K-50: initial platform superadmin (t_platform_users, public schema), created if this
+    # email is missing. Password from infra/secrets/ (configtree); the placeholder only applies
+    # before the stack has generated one.
     platform-admin:
       enabled: ${FORGESYS_BOOTSTRAP_PLATFORM_ADMIN_ENABLED:true}
       email: ${FORGESYS_BOOTSTRAP_PLATFORM_ADMIN_EMAIL:platform-admin@forgesys.dev}

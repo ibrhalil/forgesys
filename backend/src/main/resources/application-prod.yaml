@@ -20,7 +20,7 @@ spring:
     schemas: public
     locations: classpath:db/migration/public
   # Externalized config overlay is wired up via SPRING_CONFIG_ADDITIONAL_LOCATION
-  # env var (see docker-compose-prod.yml + .env.example) — not via spring.config.import
+  # env var (see docker-compose.yml + .env.example) — not via spring.config.import
   # here, to avoid duplicate resolution.
   # SMTP for outgoing mail (SmtpMailSender, prod-only). Provider-agnostic: Brevo,
   # SendGrid, SES SMTP or a plain relay — all speak these properties. SmtpMailSender

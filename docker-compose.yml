@@ -1,32 +1,63 @@
 # ============================================================
-# Dev infra: PostgreSQL + Redis only (NO app).
-# Developer runs the Spring Boot app from IntelliJ IDEA (dev profile)
-# against these containers, and the frontend via "npm run dev".
+# The ONE stack (K-62, K-66): Traefik (TLS) + app + PostgreSQL + Redis + monitoring, and the
+# dev-only Mailpit. Same file, same command, same infra/ layout on the server and on a
+# developer machine — only that machine's .env differs (cp .env.example .env; the file is the
+# whole guide). A missing required .env value stops `up` with a message naming it.
 #
-#   docker compose up -d
+#   docker compose up -d --build --wait     # whole stack (server, or local prod on https://localhost)
+#   docker compose up -d db redis mailpit   # dev: only the dependencies, backend runs in the IDE
 #
-# Sensible defaults are baked in via ${VAR:-default}, so a fresh
-# checkout works without a .env file.
+# Secrets (DB password, pepper, JWT keys, first platform admin password) are generated
+# once by `secrets-init` into infra/secrets/ — back up infra/secrets/ + infra/data/.
+# The IDE backend (dev profile) reads the same infra/secrets/, so it shares this DB.
 #
-# Volumes:
-#   - PostgreSQL: bind-mount under ./infra/data/postgres (host-visible).
-#   - Redis: named volume (Docker-managed). The previous bind-mount to
-#     ./infra/data/redis caused recurring permission errors because the
-#     container wrote appendonlydir as UID 999, which host scanners
-#     (IDE watchers, git) couldn't traverse. See infra/README.md.
+# Security posture:
+#   - Public ports: only the gateway (80 -> 443 redirect, 443). DB, Redis, Mailpit and the
+#     monitoring UIs bind to 127.0.0.1 only (host-local; from elsewhere via SSH tunnel).
+#     App + management port 8081 (actuator/prometheus, K-43) are internal-only.
+#   - All services: no-new-privileges, least capability.
 # ============================================================
+name: forgesys
+
 services:
-  # One-shot: ensure the bind-mount dir exists with the right ownership before
-  # postgres starts. Makes `rm -rf infra/data` fully recoverable — even if Docker
-  # recreated the dir as root, or on Linux-native Docker without user-namespace
-  # mapping. Replaces the manual `sudo chown -R 70:70` step.
+  # One-shot: ensure the bind-mount dirs exist with the right ownership before
+  # db/redis start. Makes a wiped infra/data fully recoverable and removes the
+  # manual `sudo chown` first-install step on Linux hosts.
   data-init:
     image: alpine:3.22
     container_name: forgesys-data-init
     restart: "no"
     volumes:
       - ./infra/data/postgres:/pgdata
-    command: chown -R 70:70 /pgdata
+      - ./infra/data/redis:/redisdata
+      - ./infra/logs:/applogs
+      - ./infra/data/prometheus:/promdata
+      - ./infra/data/alertmanager:/amdata
+    command: sh -c "chown -R 70:70 /pgdata && chown -R 999:999 /redisdata && chown -R 10001:10001 /applogs && chown -R 65534:65534 /promdata /amdata"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+
+  # One-shot (K-62): generates DB password, password pepper, JWT RSA key pair and the first
+  # platform admin password into infra/secrets/ on the FIRST run only — never overwrites,
+  # never logs. Optional seeds below are only for migrating an install that already has data.
+  secrets-init:
+    image: alpine:3.22
+    container_name: forgesys-secrets-init
+    restart: "no"
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      PASSWORD_PEPPER: ${PASSWORD_PEPPER:-}
+      PLATFORM_ADMIN_INITIAL_PASSWORD: ${PLATFORM_ADMIN_INITIAL_PASSWORD:-}
+    volumes:
+      - ./infra/secrets-init:/init:ro
+      - ./infra/secrets:/secrets
+    command: /init/init-secrets.sh
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -44,28 +75,29 @@ services:
     depends_on:
       data-init:
         condition: service_completed_successfully
+      secrets-init:
+        condition: service_completed_successfully
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-forgesys}
       POSTGRES_USER: ${POSTGRES_USER:-forgeadmin}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-forgepassword}
-      # Warn in container logs if no FSYNC/optimization is set (dev convenience)
+      POSTGRES_PASSWORD_FILE: /run/secrets/forgesys/spring/datasource/password
       POSTGRES_HOST_AUTH_METHOD: scram-sha-256
-      # Use a subdirectory of the bind-mount as PGDATA. Avoids "directory exists
-      # but is not empty" when the mount point contains hidden files (.gitkeep,
-      # .DS_Store). Official postgres image recommendation.
+      # Subdirectory of bind-mount as PGDATA — robust against mount-point
+      # hidden files (.gitkeep, .DS_Store, Docker metadata).
       PGDATA: /var/lib/postgresql/data/pgdata
+    # Host-local only: the IDE backend (dev) and DB clients connect here; on a server reach it
+    # through an SSH tunnel. Shell: docker compose exec db psql -U forgeadmin -d forgesys
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
-      # Persisted data (host-visible)
       - ./infra/data/postgres:/var/lib/postgresql/data
-      # First-run init scripts (extensions etc.) — see infra/init-sql/README.md
       - ./infra/init-sql:/docker-entrypoint-initdb.d:ro
+      - ./infra/secrets:/run/secrets/forgesys:ro
     # Real query, not just pg_isready: pg_isready never reaches authentication,
     # so a broken data dir (e.g. infra/data deleted while the container ran)
     # still reports healthy. SELECT 1 catches that as UNHEALTHY.
     healthcheck:
-      test: ["CMD-SHELL", "PGPASSWORD=$$POSTGRES_PASSWORD psql -U $$POSTGRES_USER -d $$POSTGRES_DB -h /var/run/postgresql -tAc 'SELECT 1'"]
+      test: ["CMD-SHELL", "PGPASSWORD=$$(cat $$POSTGRES_PASSWORD_FILE) psql -U $$POSTGRES_USER -d $$POSTGRES_DB -h /var/run/postgresql -tAc 'SELECT 1'"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -79,29 +111,34 @@ services:
       - SETUID
       - SETGID
       - DAC_OVERRIDE
-      # FOWNER: entrypoint chmod's /var/run/postgresql (socket dir) which is
-      # owned by postgres user, not the root inside the container.
+      # FOWNER: entrypoint chmod's /var/run/postgresql (socket dir).
       - FOWNER
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
     networks:
       - forgesys-net
     logging:
       driver: local
       options:
         max-size: "10m"
-        max-file: "3"
+        max-file: "5"
 
   redis:
     image: redis:8.2-alpine
     container_name: forgesys-redis
     init: true
     restart: unless-stopped
+    depends_on:
+      data-init:
+        condition: service_completed_successfully
+    # Host-local only (no password): the IDE backend (dev) connects here.
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
-      # Named volume instead of bind-mount: avoids UID 999 permission issues
-      # on the host (Windows/macOS/Linux). Data is still persisted across
-      # container restarts; inspect via `docker volume inspect` if needed.
-      - redis-data:/data
+      - ./infra/data/redis:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -121,6 +158,217 @@ services:
       # chown everything to redis; without it root cannot traverse the 700
       # appendonlydir owned by UID 999 on restart-with-existing-data → crash loop.
       - DAC_OVERRIDE
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+    networks:
+      - forgesys-net
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: forgesys-app:local
+    container_name: forgesys-app
+    init: true
+    restart: unless-stopped
+    # HTTP only through the gateway (K-62), so X-Forwarded-* always comes from Traefik.
+    # 8081 = management (actuator health + prometheus), internal. 5005 = JDWP, listening only
+    # when APP_JAVA_OPTS enables it (K-66), host-local — from a laptop: ssh -L 5005:127.0.0.1:5005.
+    expose:
+      - "8080"
+      - "8081"
+    ports:
+      - "127.0.0.1:5005:5005"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      secrets-init:
+        condition: service_completed_successfully
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      # Extra JVM flags, normally empty (remote debug: .env.example). Empty still logs one blank
+      # "Picked up JAVA_TOOL_OPTIONS:" line at startup — harmless.
+      - JAVA_TOOL_OPTIONS=${APP_JAVA_OPTS:-}
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/${POSTGRES_DB:-forgesys}
+      - SPRING_DATASOURCE_USERNAME=${POSTGRES_USER:-forgeadmin}
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      # Tenants live at <tenant>.BASE_DOMAIN; mailed links + platform switch use APP_BASE_URL.
+      - BASE_DOMAIN=${BASE_DOMAIN:?Set BASE_DOMAIN in .env (e.g. app.example.com)}
+      - APP_BASE_URL=https://${BASE_DOMAIN}
+      - PLATFORM_ADMIN_EMAIL=${PLATFORM_ADMIN_EMAIL:?Set PLATFORM_ADMIN_EMAIL in .env (first platform console login)}
+      # Optional externalized overlay: drop application-prod.yaml into infra/config/.
+      - SPRING_CONFIG_ADDITIONAL_LOCATION=optional:file:/config/
+      - LOGGING_FILE_PATH=/app/logs
+      # K-51: per-file overrides of the jar's mail templates.
+      - MAIL_TEMPLATES_DIR=/templates/mail
+      # K-53 outgoing SMTP (provider-agnostic; docs/MAIL_RUNBOOK.md).
+      - MAIL_HOST=${MAIL_HOST:?Set MAIL_HOST in .env (SMTP server for signup/reset mails)}
+      - MAIL_PORT=${MAIL_PORT:-587}
+      - MAIL_USERNAME=${MAIL_USERNAME:-}
+      - MAIL_PASSWORD=${MAIL_PASSWORD:-}
+      - MAIL_FROM=${MAIL_FROM:-ForgeSys <no-reply@${BASE_DOMAIN}>}
+      - MAIL_SMTP_AUTH=${MAIL_SMTP_AUTH:-true}
+      - MAIL_SMTP_STARTTLS=${MAIL_SMTP_STARTTLS:-true}
+      - MAIL_SMTP_SSL=${MAIL_SMTP_SSL:-false}
+    volumes:
+      # K-62 generated secrets, read via Spring configtree (read-only)
+      - ./infra/secrets:/run/secrets/forgesys:ro
+      # Externalized prod overrides (read-only)
+      - ./infra/config:/config:ro
+      # Email templates (read-only)
+      - ./infra/templates:/templates:ro
+      # Spring Boot file appender destination (read-write, owned by UID 10001 via data-init)
+      - ./infra/logs:/app/logs
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - forgesys-net
+    # Readiness, not plain health (RISK-37): stays DOWN until the per-tenant startup passes
+    # (migrations, module sync, RBAC seed) have finished.
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8081/actuator/health/readiness"]
+      interval: 30s
+      timeout: 3s
+      start_period: 60s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 768M
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "10"
+
+  # One-shot (K-62): verifies the Cloudflare token can see the BASE_DOMAIN zone before Traefik
+  # requests certificates — a wrong token stops `up` here with a clear message instead of
+  # silent ACME retries. Skipped automatically for BASE_DOMAIN=localhost.
+  gateway-preflight:
+    image: curlimages/curl:8.23.0
+    container_name: forgesys-gateway-preflight
+    restart: "no"
+    entrypoint: ["sh", "/preflight.sh"]
+    environment:
+      BASE_DOMAIN: ${BASE_DOMAIN}
+      CF_DNS_API_TOKEN: ${CLOUDFLARE_DNS_API_TOKEN}
+    volumes:
+      - ./infra/gateway/preflight.sh:/preflight.sh:ro
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  # K-62 gateway: TLS for BASE_DOMAIN + *.BASE_DOMAIN (Let's Encrypt DNS-01 via Cloudflare),
+  # HTTP -> HTTPS redirect, everything else proxied to the app. File provider only — the
+  # Docker socket is NOT mounted. Untrusted client X-Forwarded-* headers are replaced.
+  gateway:
+    image: traefik:v3.8.0
+    container_name: forgesys-gateway
+    restart: unless-stopped
+    command:
+      - --global.checknewversion=false
+      - --global.sendanonymoususage=false
+      - --log.level=INFO
+      - --ping=true
+      - --providers.file.filename=/etc/traefik/dynamic.yml
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      - --entrypoints.websecure.http.tls.certresolver=letsencrypt
+      - --entrypoints.websecure.http.tls.domains[0].main=${BASE_DOMAIN}
+      - --entrypoints.websecure.http.tls.domains[0].sans=*.${BASE_DOMAIN}
+      - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL:?Set ACME_EMAIL in .env (Let's Encrypt expiry notices)}
+      - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
+      - --certificatesresolvers.letsencrypt.acme.caserver=${ACME_CA_SERVER:-https://acme-v02.api.letsencrypt.org/directory}
+      - --certificatesresolvers.letsencrypt.acme.dnschallenge.provider=cloudflare
+      - --certificatesresolvers.letsencrypt.acme.dnschallenge.resolvers=1.1.1.1:53,1.0.0.1:53
+    environment:
+      CF_DNS_API_TOKEN: ${CLOUDFLARE_DNS_API_TOKEN:?Set CLOUDFLARE_DNS_API_TOKEN in .env (Zone.DNS edit token)}
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      gateway-preflight:
+        condition: service_completed_successfully
+      app:
+        condition: service_started
+    volumes:
+      - ./infra/gateway/dynamic.yml:/etc/traefik/dynamic.yml:ro
+      - ./infra/data/traefik:/letsencrypt
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 128M
+    networks:
+      - forgesys-net
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # Monitoring (K-43 metrics, RISK-37 alerts): Prometheus scrapes app:8081 and evaluates
+  # infra/monitoring/alert-rules.yml (unit-tested in CI); Alertmanager e-mails ALERT_EMAIL with
+  # the app's SMTP settings. Both UIs bind to 127.0.0.1 only — reach them via an SSH tunnel.
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    container_name: forgesys-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    depends_on:
+      data-init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./infra/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/monitoring/alert-rules.yml:/etc/prometheus/alert-rules.yml:ro
+      - ./infra/data/prometheus:/prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9090/-/healthy"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 384M
     networks:
       - forgesys-net
     logging:
@@ -129,15 +377,59 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # K-53: local catch-all SMTP + web UI for mail development. Not required by
-  # the backend unless the opt-in `smtp` companion profile is active
-  # (SPRING_PROFILES_ACTIVE=dev,smtp → sends to localhost:1025, UI at :8025).
-  # Default dev profile keeps LogMailSender (console only) — this container is
-  # then simply unused. Ports bound to localhost only: the catch-all mailbox
-  # contains raw verification tokens; never expose it off-host.
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    container_name: forgesys-alertmanager
+    restart: unless-stopped
+    entrypoint: ["sh", "/etc/alertmanager/entrypoint.sh"]
+    environment:
+      ALERT_EMAIL: ${ALERT_EMAIL:-}
+      MAIL_HOST: ${MAIL_HOST}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-ForgeSys <no-reply@${BASE_DOMAIN}>}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-true}
+      MAIL_SMTP_STARTTLS: ${MAIL_SMTP_STARTTLS:-true}
+      MAIL_SMTP_SSL: ${MAIL_SMTP_SSL:-false}
+    depends_on:
+      data-init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:9093:9093"
+    volumes:
+      - ./infra/monitoring/alertmanager-entrypoint.sh:/etc/alertmanager/entrypoint.sh:ro
+      - ./infra/data/alertmanager:/alertmanager
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9093/-/healthy"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 64M
+    networks:
+      - forgesys-net
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Dev-only catch-all SMTP + web UI (K-53). Profile `dev`: a plain `up` never starts it (not on
+  # a server); naming it (`up -d db redis mailpit`) or COMPOSE_PROFILES=dev in .env does. Used
+  # by E2E and the IDE backend with `dev,smtp`, or by the app container with MAIL_HOST=mailpit.
+  # 127.0.0.1 only: the mailbox holds raw verification tokens.
   mailpit:
     image: axllent/mailpit:v1.31
     container_name: forgesys-mailpit
+    profiles: [dev]
     init: true
     restart: unless-stopped
     ports:
@@ -158,6 +450,3 @@ services:
 networks:
   forgesys-net:
     driver: bridge
-
-volumes:
-  redis-data:
