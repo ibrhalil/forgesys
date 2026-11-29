@@ -39,15 +39,26 @@ Traefik `BASE_DOMAIN` + `*.BASE_DOMAIN` wildcard sertifikasını (Let's Encrypt,
 
 ### Yerel prod denemesi
 
-Sunucuya çıkmadan önce **aynı prod yığını** (Traefik TLS, `prod` profili, üretilen secret'lar, readiness kapısı, izleme) bu makinede; `.env` gerekmez ([`local-prod.env`](local-prod.env)):
+Sunucuya çıkmadan önce **aynı prod yığını** (Traefik TLS, `prod` profili, üretilen secret'lar, readiness kapısı, izleme) bu makinede; `.env` gerekmez ([`local-prod.env`](local-prod.env)). Mail **gerçek** SMTP'den gider — ayarlar commit edilmeyen `infra/local/mail.env`'de (ilk kurulumda bir kez oluştur):
 
 ```bash
-docker compose --env-file local-prod.env up -d --build --wait   # https://localhost (self-signed — tarayıcı uyarısını geç)
-(cd frontend && APP_E2E_URL=https://localhost MAILPIT_URL=http://localhost:8026 npx playwright test)   # E2E bu yığına karşı
-docker compose --env-file local-prod.env down                   # durdur (veri infra/local/'da kalır)
+# infra/local/mail.env — örnek: port 465 (implicit TLS) sunucu
+MAIL_HOST=mail.example.com
+MAIL_PORT=465
+MAIL_SMTP_SSL=true
+MAIL_SMTP_STARTTLS=false
+MAIL_USERNAME=app@example.com
+MAIL_PASSWORD=...
+MAIL_FROM=ForgeSys <app@example.com>   # SMTP hesabının kendi adresi
+ALERT_EMAIL=app@example.com             # Prometheus alarm alıcısı (boş = yalnız arayüz)
 ```
 
-Sunucudan farkı yalnız domain (`localhost`), sertifika (self-signed) ve mail (Mailpit: http://localhost:8026). Tüm durum `infra/local/`'da — dev veritabanına dokunmaz, dev ortamıyla aynı anda çalışabilir. Platform konsolu: https://localhost/platform/login (`platform-admin@forgesys.dev` / `change-me-platform-admin`). Sıfırlamak: `down` + `rm -rf infra/local` (Linux'ta `sudo`).
+```bash
+docker compose --env-file local-prod.env --env-file infra/local/mail.env up -d --build --wait   # https://localhost
+docker compose --env-file local-prod.env --env-file infra/local/mail.env down                   # durdur (veri infra/local/'da kalır)
+```
+
+Sunucudan farkı yalnız domain (`localhost`) ve sertifika (self-signed). Mailler gerçek adreslere gider — E2E bu yığına karşı koşmaz (Mailpit okur), kendi modunda koşar (aşağıda). Tüm durum `infra/local/`'da — dev veritabanına dokunmaz, dev ortamıyla aynı anda çalışabilir. Platform konsolu: https://localhost/platform/login (`platform-admin@forgesys.dev` / `change-me-platform-admin`). Sıfırlamak: `down` + `rm -rf infra/local` (Linux'ta `sudo`).
 
 ## Geliştirme ortamı
 

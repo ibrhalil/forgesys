@@ -21,7 +21,7 @@ Tenant girişi: `http://<şirket>.localhost:3000/login`
 | **LocalProdDown** | Kapatır. Veriler `infra/local/` altında kalır. |
 
 - Platform konsolu: https://localhost/platform/login (`platform-admin@forgesys.dev` / `change-me-platform-admin`)
-- Mailler: http://localhost:8026
+- Mailler gerçek SMTP'den gider: ayarlar `infra/local/mail.env`'de (commit edilmez, şablon README'de). Dosya yoksa bu iki yapılandırma çalışmaz.
 - Dev ortamıyla aynı anda çalışabilir; dev veritabanına dokunmaz.
 
 Diğer komutlar (E2E, yalnız backend build vb.): [README](../README.md#build-komutları).
