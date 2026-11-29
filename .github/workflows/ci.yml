@@ -26,7 +26,7 @@ jobs:
       e2e: ${{ steps.filter.outputs.e2e }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # Merge-base (BASE...HEAD) hesabı için tam geçmiş gerekir.
           fetch-depth: 0
@@ -102,10 +102,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
@@ -115,7 +115,7 @@ jobs:
       # (~/.m2/wrapper) was re-downloaded per job, and one transient Central fetch
       # failure (mvnw calls wget once, no retry) failed a PR run.
       - name: Cache Maven wrapper distribution
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.m2/wrapper
           key: mvnw-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
@@ -146,10 +146,10 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
@@ -159,7 +159,7 @@ jobs:
       # (~/.m2/wrapper) was re-downloaded per job, and one transient Central fetch
       # failure (mvnw calls wget once, no retry) failed a PR run.
       - name: Cache Maven wrapper distribution
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.m2/wrapper
           key: mvnw-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
@@ -198,11 +198,11 @@ jobs:
         working-directory: frontend
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # K-60: committed lock -> setup-node's built-in npm cache, keyed on the lock.
       - name: Setup Node 24
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: npm
@@ -236,7 +236,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Render prod compose with the required values only
         run: |
@@ -290,10 +290,10 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
@@ -303,7 +303,7 @@ jobs:
       # (~/.m2/wrapper) was re-downloaded per job, and one transient Central fetch
       # failure (mvnw calls wget once, no retry) failed a PR run.
       - name: Cache Maven wrapper distribution
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.m2/wrapper
           key: mvnw-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
@@ -318,7 +318,7 @@ jobs:
 
       # K-60: committed lock -> setup-node's built-in npm cache, keyed on the lock.
       - name: Setup Node 24
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: npm
@@ -366,7 +366,7 @@ jobs:
 
       - name: Upload Playwright report (on failure)
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report
           path: |
@@ -396,15 +396,15 @@ jobs:
       packages: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       # GHCR — GITHUB_TOKEN yeterli (ek secret yok). İlk push'ta paket repo
       # görünürlüğünü miras alır; org kısıtlaması varsa tek seferlik onay gerekir.
       - name: Login to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -412,7 +412,7 @@ jobs:
 
       - name: Docker meta (tags)
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}
           # main -> :latest, develop -> :edge; her ikisi de :sha-<short> taşır.
@@ -422,7 +422,7 @@ jobs:
             type=sha,prefix=sha-
 
       - name: Build & push
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           push: true
