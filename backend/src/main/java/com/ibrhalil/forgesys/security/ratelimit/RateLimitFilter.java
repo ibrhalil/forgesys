@@ -4,6 +4,7 @@ import com.ibrhalil.forgesys.common.tenant.TenantContext;
 import com.ibrhalil.forgesys.exception.ApiErrorFactory;
 import com.ibrhalil.forgesys.exception.ErrorCode;
 import com.ibrhalil.forgesys.security.apikey.PlatformApiKeyAuthenticationFilter;
+import com.ibrhalil.forgesys.tenant.TenantFilter;
 import com.ibrhalil.forgesys.web.RequestContext;
 import com.ibrhalil.forgesys.web.RequestMeta;
 import jakarta.servlet.FilterChain;
@@ -17,6 +18,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
+import java.util.Optional;
 
 /**
  * Edge rate limiting of the public auth endpoints (Faz 3), keyed by
@@ -52,7 +54,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return;
         }
         String scope = scopeOf(request);
-        String tenant = TenantContext.getCurrentTenant().orElse("public");
+        String tenant = bucketTenant(request);
         String clientIp = RequestContext.current().map(RequestMeta::clientIp).orElse("unknown");
         // K-50 F5: API-key requests are limited per identity (key prefix), not per IP —
         // NAT'ed agents must not share one bucket; the prefix never reveals the secret.
@@ -75,6 +77,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     private static final String PLATFORM_API_KEY_SCOPE = "platform-api-key";
+
+    /**
+     * K-64: an unknown subdomain gets its own bucket — one shared "public" bucket would reveal
+     * which hosts are not tenants (drain it once, then every non-tenant answers 429).
+     */
+    private static String bucketTenant(HttpServletRequest request) {
+        return TenantContext.getCurrentTenant()
+                .or(() -> Optional.ofNullable(request.getAttribute(TenantFilter.UNRESOLVED_SUBDOMAIN_ATTRIBUTE))
+                        .map(subdomain -> "unresolved:" + subdomain))
+                .orElse("public");
+    }
 
     private static String scopeOf(HttpServletRequest request) {
         String uri = request.getRequestURI();

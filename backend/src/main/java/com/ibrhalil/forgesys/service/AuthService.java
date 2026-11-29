@@ -60,6 +60,12 @@ public class AuthService {
      * Validates credentials and mints an access token. {@code noRollbackFor} keeps the
      * failed-attempt counter / lockout write committed despite the badCredentials throw.
      */
+    /** K-64: login on an unknown subdomain — same answer and bcrypt cost as an unknown email. */
+    public AuthException unknownTenantLoginFailure(LoginRequest request) {
+        passwordEncoder.encode(request.password());
+        return AuthException.badCredentials();
+    }
+
     @Transactional(noRollbackFor = AuthException.class)
     public LoginResponse login(LoginRequest request) {
         Optional<User> maybeUser = userRepository.findByEmail(request.email());
