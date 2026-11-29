@@ -47,26 +47,39 @@ Kurulum sonrası zorunlu satır: **587 portuna SMTP AUTH + STARTTLS** (ForgeSys
 
 1. https://www.mail-tester.com adresindeki adresi kopyalayın.
 2. ForgeSys'ten oraya bir mail gönderin — en pratik yol: platform konsolu
-   `/platform/mail` → **Test gönder** (`POST /api/v1/platform/mail/test-send`,
+   `admin.<BASE_DOMAIN>/mail` → **Test gönder** (`POST /api/v1/platform/mail/test-send`,
    `platform:mail:test` yetkisi) veya bir kullanıcının `forgot-password` akışı.
 3. Skor ≥ 8 ve "SPF pass + DKIM pass + DMARC pass" görünüyor olmalı. Değilse en sık
    sebep: PTR yok/uyumsuz, SPF'te IP eksik, DKIM key'i DNS'e yanlış kopyalanmış.
 
 ## 4. ForgeSys tarafı — sadece ortam değişkenleri (kod değişikliği yok)
 
-### Lokal dev'den gerçek gönderim (deneme için)
+### Lokal dev'den gerçek gönderim
 
-```bash
-docker compose up -d db redis              # yığının DB + Redis'i
-MAIL_HOST=mg.example.com MAIL_PORT=587 \
-MAIL_USERNAME=forgesys MAIL_PASSWORD=**** \
-MAIL_SMTP_AUTH=true MAIL_SMTP_STARTTLS=true \
-SPRING_PROFILES_ACTIVE=dev,smtp \
-./mvnw -pl backend spring-boot:run
+`dev` profilinde gönderici şifreye bağlıdır (K-62 amend 6): **mail şifresi varsa gerçek SMTP, yoksa log**.
+Profil seçmek ya da IDE run config'ine env yazmak gerekmez. Şifre, Docker yığınının da okuduğu
+kök `.env`'e yazılır — IDE'den çalışan backend bu dosyayı dev yaml'daki
+`spring.config.import: optional:file:.env[.properties]` ile kendisi okur:
+
+```env
+MAIL_PASSWORD=...
 ```
 
-Mailpit'te denemek isterseniz env vermeden `dev,smtp` yeterli (default `localhost:1025`,
-UI: http://localhost:8025).
+Backend'i yeniden başlat (`.env` yalnız açılışta okunur); log'da `Mail: real SMTP via mail.aydn.dev:465`
+görünür (şifresiz: `Mail: LOG ONLY`). Sunucu varsayılanları `application-dev.yaml`'da: `mail.aydn.dev:465`
+(implicit TLS), giriş `forgesys@aydn.dev`. **Tek yer `.env`:** Docker yığını (yerel prod) ve Alertmanager
+aynı satırı okur. Dikkat: IDE tarafı `.env`'i `.properties` olarak okur — satırlar düz `ANAHTAR=değer`
+olmalı; tırnak (`"..."`) değere dahil olur, `\` kaçış sayılır. Şifrede böyle karakterler varsa şifreyi
+`infra/secrets/spring/mail/password` dosyasına yaz (tek satır, düz metin); dosya `.env`'i geçer.
+`infra/secrets/` commit'lenmez, `data/` ile birlikte yedeklenir. **Canlı veriyle debug**
+(`infra/tools/live-backend.sh`) bunu bilerek kapatır: boş `SPRING_MAIL_PASSWORD` verir (ortam değişkeni
+her ikisini de ezer), gerçek kullanıcılara mail gitmez.
+
+Başka sunucu için `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_SMTP_AUTH`, `MAIL_SMTP_SSL`,
+`MAIL_SMTP_STARTTLS` env'leriyle değişken değişken geçersiz kılın. Mailpit'te denemek için
+(UI: http://localhost:8025; E2E bunu `start-server.mjs`'te kendisi verir) açık `smtp` profili şifre
+istemez: `SPRING_PROFILES_ACTIVE=dev,smtp MAIL_HOST=localhost MAIL_PORT=1025 MAIL_SMTP_AUTH=false
+MAIL_SMTP_SSL=false MAIL_USERNAME=` (son değer boş).
 
 ### Prod deploy'da (`docker-compose.yml`)
 
@@ -76,7 +89,7 @@ Sunucudaki `.env` (REQUIRED bloğundaki mail alanları + isteğe bağlı olanlar
 MAIL_HOST=mg.example.com
 MAIL_USERNAME=forgesys
 MAIL_PASSWORD=****
-# MAIL_FROM=ForgeSys <no-reply@mg.example.com>   # default: no-reply@<BASE_DOMAIN>
+# MAIL_FROM=ForgeSys <no-reply@mg.example.com>   # default: ForgeSys <SYSTEM_EMAIL> (K-62 amend 3)
 ```
 
 - Mail linkleri `https://<tenant>.<BASE_DOMAIN>/...` olarak `BASE_DOMAIN`'den türetilir (ayrı `APP_BASE_URL` girilmez); TLS'i Traefik verir ([K-62](DECISIONS.md#k-62)).

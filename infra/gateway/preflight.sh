@@ -11,6 +11,9 @@ case "$BASE_DOMAIN" in
         exit 0 ;;
 esac
 
+[ -n "${CF_DNS_API_TOKEN:-}" ] || {
+    echo "preflight: CLOUDFLARE_DNS_API_TOKEN is empty — set it in .env, or drop the gateway profile and use your own Traefik (README)"; exit 1; }
+
 API=https://api.cloudflare.com/client/v4
 AUTH="Authorization: Bearer ${CF_DNS_API_TOKEN}"
 

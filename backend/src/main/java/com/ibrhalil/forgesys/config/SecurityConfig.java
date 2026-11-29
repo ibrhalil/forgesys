@@ -6,6 +6,7 @@ import com.ibrhalil.forgesys.security.RestAuthenticationEntryPoint;
 import com.ibrhalil.forgesys.security.apikey.PlatformApiKeyAuthenticationFilter;
 import com.ibrhalil.forgesys.security.jwt.JwtAuthenticationFilter;
 import com.ibrhalil.forgesys.security.ratelimit.RateLimitFilter;
+import com.ibrhalil.forgesys.tenant.PlatformHostFilter;
 import com.ibrhalil.forgesys.tenant.TenantFilter;
 import com.ibrhalil.forgesys.web.RequestBodyCaptureFilter;
 import com.ibrhalil.forgesys.web.RequestLogFilter;
@@ -22,6 +23,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.util.StringUtils;
+import tools.jackson.databind.ObjectMapper;
 
 
 /**
@@ -107,6 +109,22 @@ public class SecurityConfig {
     @Bean
     public FilterRegistrationBean<TenantFilter> tenantFilterRegistration(TenantFilter tenantFilter) {
         FilterRegistrationBean<TenantFilter> registration = new FilterRegistrationBean<>(tenantFilter);
+        registration.setOrder(SECURITY_FILTER_ORDER - 1);
+        return registration;
+    }
+
+    /**
+     * K-67: with {@code forgesys.multi-tenancy.platform-host-only} (prod) the platform
+     * API answers only on {@code admin.<base-domain>}; any other host gets a plain 404 before
+     * authentication. Registered here (not a {@code @Component}) so it carries its own order.
+     */
+    @Bean
+    public FilterRegistrationBean<PlatformHostFilter> platformHostFilterRegistration(
+            ObjectMapper objectMapper,
+            @Value("${forgesys.multi-tenancy.platform-host-only:false}") boolean platformHostOnly,
+            @Value("${forgesys.multi-tenancy.base-domain:localhost}") String baseDomain) {
+        FilterRegistrationBean<PlatformHostFilter> registration = new FilterRegistrationBean<>(
+                new PlatformHostFilter(objectMapper, platformHostOnly, baseDomain));
         registration.setOrder(SECURITY_FILTER_ORDER - 1);
         return registration;
     }

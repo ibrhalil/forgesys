@@ -242,19 +242,34 @@ jobs:
 
       - name: Render the stack with the required values only
         run: |
-          printf '%s\n' BASE_DOMAIN=ci.example.com ACME_EMAIL=ci@example.com \
-            CLOUDFLARE_DNS_API_TOKEN=ci PLATFORM_ADMIN_EMAIL=admin@example.com \
+          printf '%s\n' BASE_DOMAIN=ci.example.com SYSTEM_EMAIL=ci@example.com \
             MAIL_HOST=smtp.example.com > ci.env
           docker compose --env-file ci.env config -q
+          # K-62 amend 3: SYSTEM_EMAIL is the default of every purpose-specific address.
+          # K-62 amend 4: no Cloudflare token needed without the gateway profile; the app carries
+          # the host rule for a user-run Traefik.
+          RENDERED=$(docker compose --env-file ci.env config)
+          for want in 'PLATFORM_ADMIN_EMAIL: ci@example.com' \
+                      'ALERT_EMAIL: ci@example.com' 'MAIL_FROM: ForgeSys <ci@example.com>' \
+                      'forgesys.rule: Host(`ci.example.com`)'; do
+            echo "$RENDERED" | grep -qF -- "$want" || { echo "missing: $want"; exit 1; }
+          done
 
       # K-66: one stack for server and developer machines — a plain `up` on a server must not
       # start Mailpit, and only the gateway may publish beyond 127.0.0.1 (DB/Redis are host-local).
       - name: Mailpit is dev-only, only the gateway is public
         run: |
           docker compose --env-file ci.env config --services | grep -qx mailpit && exit 1
-          OPEN=$(docker compose --env-file ci.env --profile dev config --format json \
-            | jq -r '[.services[] | .ports[]? | select(.host_ip != "127.0.0.1") | .published] | sort | join(" ")')
+          # K-62 amend 4: no gateway without its profile (own-Traefik servers publish nothing).
+          docker compose --env-file ci.env config --services | grep -qx gateway && exit 1
+          open_ports() { docker compose --env-file ci.env "$@" config --format json \
+            | jq -r '[.services[] | .ports[]? | select(.host_ip != "127.0.0.1") | .published] | sort | join(" ")'; }
+          test -z "$(open_ports)" || { echo "public ports without gateway: $(open_ports)"; exit 1; }
+          OPEN=$(open_ports --profile gateway --profile dev)
           test "$OPEN" = "443 80" || { echo "unexpected public ports: $OPEN"; exit 1; }
+          # The built-in gateway needs the Cloudflare token only at runtime (preflight), not to render.
+          docker compose --env-file ci.env --profile gateway config -q
+          docker compose --env-file ci.env --profile gateway config | grep -qF 'acme.email=ci@example.com'
 
       - name: secrets-init is idempotent
         run: |
@@ -342,8 +357,7 @@ jobs:
       # secrets-init leaves it readable only by the app UID.
       - name: Start infra (db + redis + mailpit)
         run: |
-          printf '%s\n' BASE_DOMAIN=localhost ACME_EMAIL=ci@example.com \
-            CLOUDFLARE_DNS_API_TOKEN=unused-locally PLATFORM_ADMIN_EMAIL=admin@example.com \
+          printf '%s\n' BASE_DOMAIN=localhost SYSTEM_EMAIL=ci@example.com \
             MAIL_HOST=mailpit > .env
           docker compose up -d --wait db redis mailpit || { docker compose ps -a; exit 1; }
           sudo chmod -R a+rX infra/secrets

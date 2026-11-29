@@ -238,6 +238,15 @@
 - Only ACTIVE companies resolve (PROVISIONING/SUSPENDED/TERMINATED do not).
 - `X-Tenant-ID` header fallback is dev-profile only — fully disabled in prod.
 
+### PlatformHostFilter
+
+- With `forgesys.multi-tenancy.platform-host-only` (prod) `/api/v1/platform/**` answers ONLY on
+  `admin.<base-domain>` (K-67); any other host gets the same 404 as an unknown route — a wrong host
+  must not reveal that a platform login exists (no 401/403 oracle). Off in dev/IDE (direct
+  `localhost:8080`, Swagger, curl). Registered in `SecurityConfig` at `-101` (before the security
+  chain), not a `@Component`. Platform service accounts call the API on the admin host too.
+- `admin` is a reserved subdomain (`SubdomainRules.RESERVED`), so no tenant can ever own that host.
+
 ### TenantContextExecutor
 
 - Set-and-restore window; the single sanctioned way to switch tenant context

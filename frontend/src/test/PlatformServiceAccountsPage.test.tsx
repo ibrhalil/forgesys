@@ -37,10 +37,10 @@ function renderApp() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/platform/service-accounts']}>
+      <MemoryRouter initialEntries={['/service-accounts']}>
         <Routes>
-          <Route path="/platform/service-accounts" element={<PlatformServiceAccountsPage />} />
-          <Route path="/platform/service-accounts/new" element={<PlatformServiceAccountCreatePage />} />
+          <Route path="/service-accounts" element={<PlatformServiceAccountsPage />} />
+          <Route path="/service-accounts/new" element={<PlatformServiceAccountCreatePage />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,

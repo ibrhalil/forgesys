@@ -4,13 +4,25 @@
  * are host-scoped, so a tenant login must happen on the tenant's own subdomain.
  */
 
-/** Tenant subdomain of `hostname` under `baseDomain`; null on the bare host or a foreign host. */
+/** Platform console host label (`admin.<baseDomain>`); mirrors the backend `SubdomainRules.PLATFORM_SUBDOMAIN`. */
+export const PLATFORM_SUBDOMAIN = 'admin';
+
+/**
+ * True on `admin.<anything>`: the platform console host. Decided from the hostname alone so the
+ * router and the session bootstrap need no public-config round trip; safe because `admin` is a
+ * reserved tenant label.
+ */
+export function isPlatformHost(hostname: string): boolean {
+  return hostname.toLowerCase().startsWith(`${PLATFORM_SUBDOMAIN}.`);
+}
+
+/** Tenant subdomain of `hostname` under `baseDomain`; null on the bare host, the admin host or a foreign host. */
 export function tenantFromHost(hostname: string, baseDomain: string): string | null {
   const host = hostname.toLowerCase();
   const suffix = `.${baseDomain.toLowerCase()}`;
   if (!host.endsWith(suffix)) return null;
   const sub = host.slice(0, -suffix.length);
-  return sub && !sub.includes('.') ? sub : null;
+  return sub && !sub.includes('.') && sub !== PLATFORM_SUBDOMAIN ? sub : null;
 }
 
 /** `<protocol>//<tenant>.<baseDomain>[:port]` — same shape as the backend MailLinkBuilder origin. */
@@ -20,6 +32,14 @@ export function tenantOrigin(
   location: Pick<Location, 'protocol' | 'port'> = window.location,
 ): string {
   return `${location.protocol}//${tenant}.${baseDomain}${location.port ? `:${location.port}` : ''}`;
+}
+
+/** `<protocol>//admin.<baseDomain>[:port]` — where the platform console lives. */
+export function platformOrigin(
+  baseDomain: string,
+  location: Pick<Location, 'protocol' | 'port'> = window.location,
+): string {
+  return tenantOrigin(PLATFORM_SUBDOMAIN, baseDomain, location);
 }
 
 /** Full-page navigation to another origin (indirection so tests can observe it). */

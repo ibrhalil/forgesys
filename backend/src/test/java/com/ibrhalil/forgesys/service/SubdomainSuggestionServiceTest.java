@@ -1,5 +1,6 @@
 package com.ibrhalil.forgesys.service;
 
+import com.ibrhalil.forgesys.dto.SubdomainRules;
 import com.ibrhalil.forgesys.dto.SubdomainSuggestionResponse;
 import com.ibrhalil.forgesys.persistence.repository.CompanyRepository;
 import org.junit.jupiter.api.Test;
@@ -12,6 +13,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -80,6 +82,24 @@ class SubdomainSuggestionServiceTest {
         SubdomainSuggestionResponse response = service.suggest("Acme");
 
         assertThat(response.suggestions()).containsExactly("acme-2", "acme-3", "acme-4");
+    }
+
+    @Test
+    void isAvailable_reservedNamesAreNeverAvailableAndSkipTheLookup() {
+        for (String reserved : SubdomainRules.RESERVED) {
+            assertThat(service.isAvailable(reserved)).as(reserved).isFalse();
+        }
+        verifyNoInteractions(companyRepository);
+    }
+
+    @Test
+    void suggest_reservedPrimaryIsSkippedAndSuffixedAlternativesAreReturned() {
+        when(companyRepository.findBySubdomain(anyString())).thenReturn(Optional.empty());
+
+        SubdomainSuggestionResponse response = service.suggest("Admin");
+
+        assertThat(response.suggestions()).doesNotContain("admin");
+        assertThat(response.suggestions()).containsExactly("admin-2", "admin-3", "admin-4");
     }
 
     @Test

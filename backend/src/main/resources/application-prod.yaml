@@ -63,6 +63,9 @@ jwt:
 
 # K-50: platform cookies are Secure in prod (same threat model as the tenant cookies).
 forgesys:
+  multi-tenancy:
+    # K-67: the platform API answers only on admin.<BASE_DOMAIN> (404 elsewhere).
+    platform-host-only: true
   bootstrap:
     # K-50 + K-62: first platform admin is created on the first boot (no-op once it
     # exists). Email from .env; initial password from configtree
@@ -71,6 +74,8 @@ forgesys:
       enabled: true
       email: ${PLATFORM_ADMIN_EMAIL:}
       display-name: Platform Admin
+      # One-shot recovery (infra/tools/reset-platform-admin.sh passes it to a throwaway container).
+      reset-password: ${FORGESYS_BOOTSTRAP_PLATFORM_ADMIN_RESET:false}
   platform:
     auth:
       cookie-secure: true

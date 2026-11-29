@@ -1,5 +1,6 @@
 package com.ibrhalil.forgesys.dto;
 
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -16,6 +17,17 @@ public final class SubdomainRules {
 
     public static final int MAX_LENGTH = 100;
 
+    /** Platform console host label (`admin.<BASE_DOMAIN>`); mirrored in frontend `lib/tenantHost.ts`. */
+    public static final String PLATFORM_SUBDOMAIN = "admin";
+
+    /** Labels no tenant may take: the platform console host and common infrastructure names. */
+    public static final Set<String> RESERVED = Set.of(
+            PLATFORM_SUBDOMAIN, "www", "api", "mail", "app", "static", "assets");
+
     private SubdomainRules() {
+    }
+
+    public static boolean isReserved(String subdomain) {
+        return subdomain != null && RESERVED.contains(subdomain);
     }
 }

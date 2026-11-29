@@ -33,7 +33,7 @@ flowchart LR
 
 ## HTTP Request Yaşam Döngüsü
 
-Tenant bağlamlı bir isteğin (`/api/v1/...`) sistemden geçiş akışı. `/api/v1/auth/**`, `/api/v1/platform/**` ve `/actuator/**` yolları `TenantFilter.shouldNotFilter()` ile muaf tutulur — tenant bağlamı kurmaz (platform API tenant-agnostiktir; `/api/v1/auth/platform-switch` ise hedef tenant'ın subdomain host'unda koştuğu için bilinçli olarak NORMAL tenant akışında kalır, K-50).
+Tenant bağlamlı bir isteğin (`/api/v1/...`) sistemden geçiş akışı. `/api/v1/auth/**`, `/api/v1/platform/**` ve `/actuator/**` yolları `TenantFilter.shouldNotFilter()` ile muaf tutulur (platform API'si prod'da ayrıca yalnız `admin.<BASE_DOMAIN>` host'unda yanıtlanır: `PlatformHostFilter`, K-67) — tenant bağlamı kurmaz (platform API tenant-agnostiktir; `/api/v1/auth/platform-switch` ise hedef tenant'ın subdomain host'unda koştuğu için bilinçli olarak NORMAL tenant akışında kalır, K-50).
 
 ```mermaid
 sequenceDiagram
@@ -114,7 +114,7 @@ Cross-tenant tenant-içi erişim **token exchange** ile — API mirroring YOK. S
 
 ```mermaid
 sequenceDiagram
-    participant P as Platform süperadmin<br/>(bare host)
+    participant P as Platform süperadmin<br/>(admin.host)
     participant SC as PlatformSwitchController
     participant R as Redis
     participant T as Tenant frontend<br/>({sub}.host)
@@ -183,7 +183,7 @@ flowchart TB
 7. `Company.status = ACTIVE`, `token.usedAt = now`.
 8. Transaction commit'inden sonra (afterCommit senkronizasyonu) sample data seeding ([K-47](DECISIONS.md#k-47)): `TenantSampleDataService` config gate (`forgesys.provisioning.sample-data.enabled`) + iki katman fail-safe; seed'in REQUIRES_NEW tx'i aktivasyon/subscription satırlarını görmek zorunda olduğundan bilinçli post-commit.
 
-**Platform admin bootstrap** (K-50): `PlatformAdminBootstrapRunner` ilk HUMAN süperadmin'i `public.t_platform_users`'a oluşturur (idempotent, e-postaya göre; self-signup yok). Dev: sabit dev credential'ları. Prod: `.env`'deki `PLATFORM_ADMIN_EMAIL` + `secrets-init`'in ürettiği ilk şifre (K-62).
+**Platform admin bootstrap** (K-50): `PlatformAdminBootstrapRunner` ilk HUMAN süperadmin'i `public.t_platform_users`'a oluşturur (idempotent, e-postaya göre; self-signup yok). Dev: sabit dev credential'ları. Prod: `.env`'deki `SYSTEM_EMAIL` (`PLATFORM_ADMIN_EMAIL` ile geçersiz kılınabilir; K-62 amend 3) + `secrets-init`'in ürettiği ilk şifre (K-62). Şifre kurtarma: `infra/tools/reset-platform-admin.sh` (K-62 amend 5).
 
 > **DEBT-10 (kısmen çözüldü):** `createPendingCompany` tam transactional (yalnız DB write). `verifyAndProvision` `@Transactional` işaretli ama `CREATE SCHEMA` implicit commit → DDL transaction dışına kaçar. Recovery idempotency ile (`IF NOT EXISTS`, `usedAt` guard). Tam transactional DDL PostgreSQL'de mümkün değil.
 
@@ -311,8 +311,8 @@ Aktif profil `SPRING_PROFILES_ACTIVE` (default `dev`). Tüm `forgesys.*` anahtar
 
 | Profil | Veritabanı | Kullanım | Mail |
 |--------|------------|----------|------|
-| `dev` | Yığının PostgreSQL'i `127.0.0.1:5432` (şifre/pepper/JWT `infra/secrets/`'tan) | IDE | `LogMailSender` (log'a) |
-| `dev,smtp` | aynı | E2E / gerçek SMTP denemesi | `SmtpMailSender` → Mailpit `:1025` |
+| `dev` | Yığının PostgreSQL'i `127.0.0.1:5432` (şifre/pepper/JWT `infra/secrets/`'tan) | IDE | mail şifresi varsa (`.env`'de `MAIL_PASSWORD` — dev yaml `.env`'i okur — ya da `infra/secrets/spring/mail/password`) `SmtpMailSender` → `mail.aydn.dev:465`, yoksa `LogMailSender` (log'a) |
+| `dev,smtp` | aynı | E2E / zorunlu SMTP | `SmtpMailSender` (şifresiz de); E2E env ile Mailpit `:1025` |
 | `prod` | PostgreSQL (compose iç ağı) | `docker-compose.yml` app konteyneri | `SmtpMailSender` (`MAIL_HOST` boşsa açılmaz) |
 | `test` | H2 `MODE=PostgreSQL` | `@SpringBootTest` | `InMemoryMailSender` |
 

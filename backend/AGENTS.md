@@ -47,7 +47,7 @@ Config profiles (dev/prod/test) single source: [ARCHITECTURE.md](../docs/ARCHITE
 - `application.yaml` + dev/prod/test overlays; `SPRING_PROFILES_ACTIVE` (default `dev`).
 - `MultiTenancyJpaConfig`: `@EntityScan("com.ibrhalil.forgesys.entity")` + `@EnableJpaRepositories("...persistence.repository")` + auditing (`AuditorAware` = SecurityContext userId, fallback `"system"`, [RISK-33]).
 - `forgesys.security.password-pepper` (K-23): blank fails startup fast; prod needs `PASSWORD_PEPPER`. Legacy pepper-less hashes lazily rehash on login.
-- Mail (K-53): profile-split senders — `SmtpMailSender` (`prod | smtp` companion profile) / `LogMailSender` (dev w/o smtp) / `InMemoryMailSender` (test). Templates: `infra/templates/mail/` build-injected (K-51). Ops: [docs/MAIL_RUNBOOK.md](../docs/MAIL_RUNBOOK.md).
+- Mail (K-53): selected by `MailSenderSelection` — `SmtpMailSender` (`prod`, `smtp` companion profile, or `dev` once a mail password exists: `MAIL_PASSWORD` in the root `.env` — dev yaml imports it as `.properties`, plain `KEY=value` only — or `infra/secrets/spring/mail/password`) / `LogMailSender` (dev without a password) / `InMemoryMailSender` (test, never real mail). Templates: `infra/templates/mail/` build-injected (K-51). Ops: [docs/MAIL_RUNBOOK.md](../docs/MAIL_RUNBOOK.md).
 - Rate limiting (Faz 3): token-bucket on public auth endpoints, Redis Lua dev/prod (fail-open), disabled in test. API-key bucket keyed by key PREFIX, never the secret.
 - Actuator (K-43): prod exposes health/info/prometheus on a separate port 8081; dev/test same-port + metrics. springdoc (K-41): dev/test `/v3/api-docs` + swagger-ui; prod disabled (404).
 - All `forgesys.*` keys are documented in the yaml files — read them there, do not re-document here.

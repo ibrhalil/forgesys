@@ -2,7 +2,7 @@
 # K-66 last resort: run this machine's backend against the SERVER's PostgreSQL + Redis, for a bug
 # that cannot be reproduced locally. FULL connection — startup migrations and every write go to
 # live data. The server's DB password and pepper travel over SSH into this process's environment
-# only (never written to disk). Platform admin bootstrap is off, mail is only logged (dev profile).
+# only (never written to disk). Platform admin bootstrap is off, mail is only logged (a blank SPRING_MAIL_PASSWORD beats the local mail password file).
 #
 #   LIVE_SSH=user@server       in the root .env (or the shell); the user must be able to run docker
 #   infra/tools/live-backend.sh
@@ -62,5 +62,6 @@ SPRING_DATASOURCE_PASSWORD="$db_password" \
 FORGESYS_SECURITY_PASSWORD_PEPPER="$pepper" \
 SPRING_DATA_REDIS_PORT="$REDIS_PORT" \
 FORGESYS_BOOTSTRAP_PLATFORM_ADMIN_ENABLED=false \
+SPRING_MAIL_PASSWORD= \
 LOGGING_FILE_NAME=infra/logs/live.log \
     java "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:$DEBUG_PORT" -jar "$JAR"

@@ -14,7 +14,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record MailProperties(String from, String defaultLanguage, String templatesDir) {
 
     public String effectiveFrom() {
-        return (from == null || from.isBlank()) ? "ForgeSys <no-reply@forgessy.local>" : from;
+        return (from == null || from.isBlank()) ? "ForgeSys <forgesys@aydn.dev>" : from;
     }
 
     public String effectiveLanguage() {

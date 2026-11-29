@@ -45,6 +45,7 @@ public class PlatformMailTestService {
     static final String DEFAULT_ACTION_URL = "https://mail-test.invalid/verify?token=mail-test-token";
     static final int DEFAULT_EXPIRES_IN_HOURS = 24;
 
+    @SuppressWarnings("SpringJavaInjectionPointsAutowiringInspection") // IDE only, see MailSenderSelection
     private final MailSender mailSender;
     private final MailTemplateRenderer renderer;
     private final MailProperties mailProperties;

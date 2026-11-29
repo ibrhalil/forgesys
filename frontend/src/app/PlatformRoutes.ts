@@ -18,7 +18,7 @@ export interface PlatformRoute {
   authority?: PlatformPermission;
 }
 
-/** Routes rendered inside the PlatformShell layout (children of `/platform`). */
+/** Routes rendered inside the PlatformShell layout (children of `/` on the admin host). */
 export const PLATFORM_ROUTES: PlatformRoute[] = [
   { path: 'companies', Component: PlatformCompaniesPage, authority: PLATFORM_PERMISSIONS.COMPANY_READ },
   { path: 'companies/:companyId', Component: PlatformCompanyDetailPage, authority: PLATFORM_PERMISSIONS.COMPANY_READ },

@@ -7,7 +7,7 @@ IntelliJ'de sağ üstteki çalıştırma listesinde görünürler. Hepsi aynı D
 | Sıra | Yapılandırma | Ne yapar |
 |---|---|---|
 | 1 | **Full Build [clean,install]** | Bağımlılıkları günceller, testleri koşar. `git pull` sonrası yeterli, her seferinde şart değil. |
-| 2 | **DockerUp** | PostgreSQL, Redis ve Mailpit'i açar (http://localhost:8025). |
+| 2 | **DockerUp** | PostgreSQL ve Redis'i açar. Dev'de mail, `.env`'de `MAIL_PASSWORD` varsa gerçek SMTP ile gider (backend'i yeniden başlat), yoksa log'a yazılır; Mailpit yalnız E2E içindir (`docker compose up -d mailpit`, http://localhost:8025). |
 | 3 | **ForgeSysApp** | Backend (`:8080`), yığının veritabanıyla. Log: `infra/logs/dev.log`. |
 | 4 | **FrontendRun** | Frontend: http://localhost:3000. Tarayıcıda bunu kullan. |
 
@@ -20,7 +20,7 @@ Tenant girişi: `http://<şirket>.localhost:3000/login`
 | **LocalProdUp** | Sunucudaki yığının tamamını açar: https://localhost. Kodun Docker imajına bu adımda girer. Tarayıcının sertifika uyarısını geç. |
 | **DockerDown** | Yığındaki her şeyi kapatır (Mailpit dahil). Veriler `infra/` altında kalır. |
 
-- Platform konsolu: https://localhost/platform/login (`.env`'deki `PLATFORM_ADMIN_EMAIL`; ilk şifre `infra/secrets/forgesys/bootstrap/platform-admin/password`)
+- Platform konsolu: https://admin.localhost/login (`.env`'deki `SYSTEM_EMAIL`; ilk şifre `infra/secrets/forgesys/bootstrap/platform-admin/password`)
 - Dev ile aynı veriyi görür. `.env`'de gerçek SMTP varsa mailler gerçek adreslere gider.
 
 ## Debug

@@ -30,6 +30,7 @@ public enum ErrorCode {
     PERMISSION_NAME_TAKEN(HttpStatus.BAD_REQUEST, "Permission name is already in use"),
     PERMISSION_IN_USE(HttpStatus.CONFLICT, "Permission is still assigned to one or more roles; remove it from all roles before deleting"),
     COMPANY_SUBDOMAIN_TAKEN(HttpStatus.BAD_REQUEST, "Subdomain is already taken"),
+    COMPANY_SUBDOMAIN_RESERVED(HttpStatus.BAD_REQUEST, "Subdomain is reserved"),
     TENANT_NOT_FOUND(HttpStatus.BAD_REQUEST, "Tenant not found or inactive"),
     TENANT_TOKEN_INVALID(HttpStatus.BAD_REQUEST, "Invalid or unknown verification token"),
     TENANT_TOKEN_EXPIRED(HttpStatus.BAD_REQUEST, "Verification token has expired"),

@@ -19,7 +19,7 @@ export function PlatformLoginPage() {
   const location = useLocation();
   const { t } = useT();
 
-  const from = (location.state as { from?: { pathname: string } })?.from?.pathname ?? '/platform';
+  const from = (location.state as { from?: { pathname: string } })?.from?.pathname ?? '/';
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();

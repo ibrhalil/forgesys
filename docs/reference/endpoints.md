@@ -95,7 +95,7 @@ RBAC enforcement via `@EnableMethodSecurity` (`SecurityConfig`) + `@PreAuthorize
 
 ## Platform surface (cross-tenant, K-50 — `platform:*` + `scope == 'platform'` on EVERY endpoint)
 
-Platform identities (HUMAN superadmins + SERVICE accounts) live in `public.t_platform_users`; they authenticate via the platform auth endpoints (above) or statelessly via `X-API-Key` (`PlatformApiKeyAuthenticationFilter`). All platform endpoints run tenant-less (`TenantFilter` skips `/api/v1/platform/**`; queries hit the `public` schema through `TenantContextExecutor.withoutTenantContext`). A tenant JWT — even one carrying legacy `platform:*` authorities — is 403 (RISK-18 closed).
+Platform identities (HUMAN superadmins + SERVICE accounts) live in `public.t_platform_users`; they authenticate via the platform auth endpoints (above) or statelessly via `X-API-Key` (`PlatformApiKeyAuthenticationFilter`). All platform endpoints run tenant-less (`TenantFilter` skips `/api/v1/platform/**`; queries hit the `public` schema through `TenantContextExecutor.withoutTenantContext`). A tenant JWT — even one carrying legacy `platform:*` authorities — is 403 (RISK-18 closed). **Host (K-67):** in prod the whole platform API (also `X-API-Key` service accounts) is served ONLY on `admin.<BASE_DOMAIN>`; any other host gets a plain 404 (`PlatformHostFilter`, `forgesys.multi-tenancy.platform-host-only`). Dev/IDE: any host.
 
 | Method | Path | Permission |
 |--------|------|------------|

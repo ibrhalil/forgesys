@@ -24,10 +24,10 @@ interface PlatformNavItem {
 }
 
 const PLATFORM_NAV: PlatformNavItem[] = [
-  { to: '/platform/companies', labelKey: 'platform.nav.companies', icon: LuBuilding2, authority: PLATFORM_PERMISSIONS.COMPANY_READ },
-  { to: '/platform/service-accounts', labelKey: 'platform.nav.serviceAccounts', icon: LuKeyRound, authority: PLATFORM_PERMISSIONS.SERVICE_ACCOUNT_MANAGE },
-  { to: '/platform/audit-logs', labelKey: 'platform.nav.auditLogs', icon: LuScrollText, authority: PLATFORM_PERMISSIONS.AUDIT_READ },
-  { to: '/platform/mail', labelKey: 'platform.nav.mail', icon: LuMail, authority: PLATFORM_PERMISSIONS.MAIL_TEST },
+  { to: '/companies', labelKey: 'platform.nav.companies', icon: LuBuilding2, authority: PLATFORM_PERMISSIONS.COMPANY_READ },
+  { to: '/service-accounts', labelKey: 'platform.nav.serviceAccounts', icon: LuKeyRound, authority: PLATFORM_PERMISSIONS.SERVICE_ACCOUNT_MANAGE },
+  { to: '/audit-logs', labelKey: 'platform.nav.auditLogs', icon: LuScrollText, authority: PLATFORM_PERMISSIONS.AUDIT_READ },
+  { to: '/mail', labelKey: 'platform.nav.mail', icon: LuMail, authority: PLATFORM_PERMISSIONS.MAIL_TEST },
 ];
 
 const navBase = 'flex items-center gap-3 border-l-[3px] px-3 py-2 text-sm font-medium transition-colors';
@@ -77,7 +77,7 @@ export function PlatformShell() {
     setLoggingOut(true);
     try {
       await logout();
-      navigate('/platform/login');
+      navigate('/login');
     } finally {
       setLoggingOut(false);
       setConfirmingLogout(false);
