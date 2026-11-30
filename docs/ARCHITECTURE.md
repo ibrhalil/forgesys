@@ -12,7 +12,7 @@ flowchart LR
         APP[Spring Boot + gömülü SPA<br/>:8080 · mgmt :8081]
         PG[(PostgreSQL 18<br/>public + tenant_* şemaları)]
         R[(Redis 8.2<br/>refresh token · jti blacklist · rate limit)]
-        SI[secrets-init<br/>ilk açılışta bir kez]
+        SI[init-secrets<br/>ilk açılışta bir kez]
         PROM[Prometheus<br/>127.0.0.1:9090]
         AM[Alertmanager<br/>127.0.0.1:9093]
     end
@@ -25,11 +25,11 @@ flowchart LR
     PROM --> AM -- e-posta --> OPS[ALERT_EMAIL]
 ```
 
-- **Prod ([K-62](DECISIONS.md#k-62)):** yalnız Traefik `80/443` yayınlar; `BASE_DOMAIN` + `*.BASE_DOMAIN` sertifikası Let's Encrypt DNS-01 (Cloudflare). Uygulama, DB, Redis ve management portu 8081 iç ağda. Tek operatör girdisi `.env`; gizli değerler `secrets-init` ile üretilir, uygulama Spring `configtree` ile okur. Tomcat `X-Forwarded-*`'ı yalnız Traefik'ten kabul eder (istemci IP + `https`). Traefik yalnız readiness UP iken yönlendirir (açılıştaki tenant migration'ları bitmeden `503` — [RISK-37](DECISIONS.md#risk-37)). Gateway, Cloudflare token'ı ön kontrolden geçmeden başlamaz. Prometheus + Alertmanager alarmları e-postayla bildirir ([K-63](DECISIONS.md#k-63)).
+- **Prod ([K-62](DECISIONS.md#k-62)):** yalnız Traefik `80/443` yayınlar; `BASE_DOMAIN` + `*.BASE_DOMAIN` sertifikası Let's Encrypt DNS-01 (Cloudflare). Uygulama, DB, Redis ve management portu 8081 iç ağda. Tek operatör girdisi `.env`; gizli değerler `init-secrets` ile üretilir, uygulama Spring `configtree` ile okur. Tomcat `X-Forwarded-*`'ı yalnız Traefik'ten kabul eder (istemci IP + `https`). Traefik yalnız readiness UP iken yönlendirir (açılıştaki tenant migration'ları bitmeden `503` — [RISK-37](DECISIONS.md#risk-37)). Gateway, Cloudflare token'ı ön kontrolden geçmeden başlamaz. Prometheus + Alertmanager alarmları e-postayla bildirir ([K-63](DECISIONS.md#k-63)).
 - **Tek yığın ([K-66](DECISIONS.md#k-66)):** sunucu ve geliştirici makinesi aynı `docker-compose.yml`, aynı komutlar ve aynı `infra/` düzeni; fark yalnız o makinenin `.env`'i. Geliştirici makinesinde tek veri seti: IDE backend'i (`dev`) yığının DB/Redis'ine (`127.0.0.1`) ve `infra/secrets/`'ına bağlanır; tüm yığın `https://localhost`'ta (yerel prod) aynı veriyi görür.
 - **Dev:** Browser → Vite (`:3000`, `/api` proxy) → backend. Proxy hedefi `DEV_API_TARGET` (kök `.env`): yok = IDE backend'i `:8080`; `https://localhost` = yerel yığın; `https://<sunucu>` = canlı. Hedef ayarlıyken Host/Origin hedefteki aynı tenant'a çevrilir. Tenant'lar `<sub>.localhost:3000`.
 - **Debug:** yığındaki app'e `APP_JAVA_OPTS` (JDWP `127.0.0.1:5005`, sunucuda SSH tüneliyle); son çare `infra/tools/live-backend.sh`: yerel backend sunucunun DB/Redis'ine SSH tüneliyle bağlanır (secret'lar yalnız bellekte, platform admin bootstrap kapalı, mail yalnız log). Mod tablosu: [README](../README.md#çalışma-modları).
-- **CI:** backend (H2) · integration (Testcontainers PG + Redis) · frontend · e2e (prod-benzeri jar) · compose (yalnız zorunlu `.env` ile render, Mailpit yalnız `dev` profilinde, yalnız gateway dışa açık, `secrets-init` idempotent, alarm kuralı birim testleri, Alertmanager config) · develop/main push'unda GHCR imajı.
+- **CI:** backend (H2) · integration (Testcontainers PG + Redis) · frontend · e2e (prod-benzeri jar) · compose (yalnız zorunlu `.env` ile render, Mailpit yalnız `dev` profilinde, yalnız gateway dışa açık, `init-secrets` idempotent, alarm kuralı birim testleri, Alertmanager config) · develop/main push'unda GHCR imajı.
 
 ## HTTP Request Yaşam Döngüsü
 
@@ -183,7 +183,7 @@ flowchart TB
 7. `Company.status = ACTIVE`, `token.usedAt = now`.
 8. Transaction commit'inden sonra (afterCommit senkronizasyonu) sample data seeding ([K-47](DECISIONS.md#k-47)): `TenantSampleDataService` config gate (`forgesys.provisioning.sample-data.enabled`) + iki katman fail-safe; seed'in REQUIRES_NEW tx'i aktivasyon/subscription satırlarını görmek zorunda olduğundan bilinçli post-commit.
 
-**Platform admin bootstrap** (K-50): `PlatformAdminBootstrapRunner` ilk HUMAN süperadmin'i `public.t_platform_users`'a oluşturur (idempotent, e-postaya göre; self-signup yok). Dev: sabit dev credential'ları. Prod: `.env`'deki `SYSTEM_EMAIL` (`PLATFORM_ADMIN_EMAIL` ile geçersiz kılınabilir; K-62 amend 3) + `secrets-init`'in ürettiği ilk şifre (K-62). Şifre kurtarma: `infra/tools/reset-platform-admin.sh` (K-62 amend 5).
+**Platform admin bootstrap** (K-50): `PlatformAdminBootstrapRunner` ilk HUMAN süperadmin'i `public.t_platform_users`'a oluşturur (idempotent, e-postaya göre; self-signup yok). Dev: sabit dev credential'ları. Prod: `.env`'deki `SYSTEM_EMAIL` (`PLATFORM_ADMIN_EMAIL` ile geçersiz kılınabilir; K-62 amend 3) + `init-secrets`'in ürettiği ilk şifre (K-62). Şifre kurtarma: `infra/tools/reset-platform-admin.sh` (K-62 amend 5).
 
 > **DEBT-10 (kısmen çözüldü):** `createPendingCompany` tam transactional (yalnız DB write). `verifyAndProvision` `@Transactional` işaretli ama `CREATE SCHEMA` implicit commit → DDL transaction dışına kaçar. Recovery idempotency ile (`IF NOT EXISTS`, `usedAt` guard). Tam transactional DDL PostgreSQL'de mümkün değil.
 

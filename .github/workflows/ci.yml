@@ -65,7 +65,7 @@ jobs:
 
           BACKEND_RE='^(backend|common|persistence)/|^pom\.xml$|^mvnw(\.cmd)?$|^\.github/workflows/ci\.yml$'
           FRONTEND_RE='^frontend/|^\.npmrc$|^\.nvmrc$|^\.github/workflows/ci\.yml$'
-          DOCKER_RE='^Dockerfile$|^\.dockerignore$|^docker-compose\.yml$|^\.env\.example$|^infra/(gateway|secrets-init|monitoring)/|^\.github/workflows/ci\.yml$'
+          DOCKER_RE='^Dockerfile$|^\.dockerignore$|^docker-compose\.yml$|^\.env\.example$|^infra/(gateway|init|monitoring)/|^\.github/workflows/ci\.yml$'
 
           filter() { printf '%s\n' "$FILES" | grep -Eq "$1" && echo true || echo false; }
 
@@ -82,7 +82,7 @@ jobs:
           # değişince koşar (FRONTEND_RE zaten frontend/e2e/** kapsar); K-66: DB/Redis/Mailpit
           # aynı compose yığınından geldiği için yığın + secret üretimi değişince de.
           if [ "$BACKEND_CHANGED" = true ] || [ "$FRONTEND_CHANGED" = true ] \
-            || [ "$(filter '^docker-compose\.yml$|^infra/(secrets-init|init-sql)/')" = true ]; then
+            || [ "$(filter '^docker-compose\.yml$|^infra/(init|init-sql)/')" = true ]; then
             E2E_CHANGED=true
           else
             E2E_CHANGED=false
@@ -271,9 +271,9 @@ jobs:
           docker compose --env-file ci.env --profile gateway config -q
           docker compose --env-file ci.env --profile gateway config | grep -qF 'acme.email=ci@example.com'
 
-      - name: secrets-init is idempotent
+      - name: init-secrets is idempotent
         run: |
-          run_init() { docker run --rm -v "$PWD/infra/secrets-init:/init:ro" -v /tmp/secrets:/secrets alpine:3.22 /init/init-secrets.sh; }
+          run_init() { docker run --rm -v "$PWD/infra/init/secrets.sh:/init.sh:ro" -v /tmp/secrets:/secrets alpine:3.22 sh /init.sh; }
           digest() { sudo find /tmp/secrets -type f -exec sha256sum {} + | sort; }
           run_init && digest > /tmp/first
           run_init && digest | diff /tmp/first -
@@ -354,7 +354,7 @@ jobs:
 
       # K-66: the one compose stack, with a .env like a developer machine's (LOCAL block of
       # .env.example). The jar (dev profile) reads infra/secrets/ as the runner user, but
-      # secrets-init leaves it readable only by the app UID.
+      # init-secrets leaves it readable only by the app UID.
       - name: Start infra (db + redis + mailpit)
         run: |
           printf '%s\n' BASE_DOMAIN=localhost SYSTEM_EMAIL=ci@example.com \

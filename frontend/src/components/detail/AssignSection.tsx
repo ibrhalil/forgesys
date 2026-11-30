@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { DetailPanel } from './DetailPanel';
 import { Button } from '../ui/Button';
 import { SelectInput } from '../ui/SelectInput';
@@ -45,16 +45,19 @@ export function AssignSection<V extends string>({
   const [labels, setLabels] = useState<Map<V, string>>(
     () => new Map((selectedOptions ?? []).map((o) => [o.value, o.label] as const)),
   );
-  const interacted = useRef(false);
+  const [interacted, setInteracted] = useState(false);
 
   // Sync draft with upstream until the user edits (covers late query load).
-  useEffect(() => {
-    if (interacted.current) return;
-    setDraft(selectedValues);
-    if (selectedOptions) {
-      setLabels(new Map(selectedOptions.map((o) => [o.value, o.label] as const)));
+  const [upstream, setUpstream] = useState({ selectedValues, selectedOptions });
+  if (upstream.selectedValues !== selectedValues || upstream.selectedOptions !== selectedOptions) {
+    setUpstream({ selectedValues, selectedOptions });
+    if (!interacted) {
+      setDraft(selectedValues);
+      if (selectedOptions) {
+        setLabels(new Map(selectedOptions.map((o) => [o.value, o.label] as const)));
+      }
     }
-  }, [selectedValues, selectedOptions]);
+  }
 
   const debouncedLoad = useDebouncedLoadOptions(
     loadOptions ?? (async () => []),
@@ -88,7 +91,7 @@ export function AssignSection<V extends string>({
           : { options })}
         value={value}
         onChange={(next) => {
-          interacted.current = true;
+          setInteracted(true);
           const opts = ((next ?? []) as SelectOption<V>[]).slice();
           if (opts.length > 0) {
             setLabels((prev) => {

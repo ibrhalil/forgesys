@@ -21,7 +21,7 @@ write_once() {
     [ -s "$target" ] && return 0
     mkdir -p "$(dirname "$target")"
     printf '%s' "$2" > "$target"
-    echo "secrets-init: created $1"
+    echo "init-secrets: created $1"
 }
 
 write_once spring/datasource/password "${POSTGRES_PASSWORD:-$(random_secret)}"
@@ -33,11 +33,11 @@ if [ ! -s "$SECRETS/jwt/rsa/private-key-pem" ]; then
     mkdir -p "$SECRETS/jwt/rsa"
     openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$SECRETS/jwt/rsa/private-key-pem" 2>/dev/null
     openssl pkey -in "$SECRETS/jwt/rsa/private-key-pem" -pubout -out "$SECRETS/jwt/rsa/public-key-pem"
-    echo "secrets-init: created jwt/rsa key pair"
+    echo "init-secrets: created jwt/rsa key pair"
 fi
 
 # The app runs as APP_UID (read-only); Postgres reads its file as root during init.
 chown -R "$APP_UID:$APP_UID" "$SECRETS"
 find "$SECRETS" -type d -exec chmod 500 {} +
 find "$SECRETS" -type f -exec chmod 400 {} +
-echo "secrets-init: ready"
+echo "init-secrets: ready"

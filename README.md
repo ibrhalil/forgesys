@@ -126,7 +126,7 @@ Sunucuya çıkmadan önce **aynı yığın** (Traefik TLS, `prod` profili, üret
 
 ```bash
 docker compose up -d --build --wait   # https://localhost (tarayıcının sertifika uyarısını geç)
-docker compose --profile dev down     # her şeyi durdur (Mailpit dahil; veri infra/'da kalır)
+docker compose --profile '*' down     # her şeyi durdur (gateway ve Mailpit dahil; veri infra/'da kalır)
 ```
 
 Sunucudan farkı yalnız domain (`localhost`) ve sertifika (self-signed). `.env`'de gerçek SMTP varsa mailler gerçek adreslere gider; Mailpit seçeneğiyle hiçbir mail makineden çıkmaz. Platform konsolu: https://admin.localhost/login (tarayıcı `*.localhost`'u kendisi çözer; `SYSTEM_EMAIL`, ya da `PLATFORM_ADMIN_EMAIL` verildiyse o; ilk şifre `infra/secrets/forgesys/bootstrap/platform-admin/password`).
@@ -210,7 +210,8 @@ Tüm endpoint'ler `/api/v1/*` altında; hatalar tek tip `ApiErrorResponse` (`cod
 ## Sorun giderme
 
 - **Port kullanımda (8080 / 3000 / 5432 / 6379; yerel prod ve sunucu: 80 / 443)** → `lsof -i :8080` · sunucuda `sudo ss -ltnp | grep -E ':(80|443) '`
-- **Makinedeki veriyi sıfırlamak** → `docker compose --profile dev down && rm -rf infra/data infra/secrets infra/logs` (Linux'ta `sudo`), sonra yeniden `up` (şema Flyway ile baştan kurulur, secret'lar yeniden üretilir)
+- **Makinedeki veriyi sıfırlamak** → `docker compose --profile '*' down && rm -rf infra/data infra/secrets infra/logs` (Linux'ta `sudo`), sonra yeniden `up` (şema Flyway ile baştan kurulur, secret'lar yeniden üretilir)
+- **`https://localhost` "no available server", app sürekli yeniden başlıyor, log'da `password authentication failed for user "forgeadmin"`** → `infra/secrets/` `infra/data/` olmadan silinmiş: `up` yeni şifre üretti, veritabanı eskisiyle kurulu. Eski `infra/secrets/` yedeği yoksa yukarıdaki gibi sıfırla (eski pepper olmadan mevcut kullanıcı şifreleri de çalışmaz). `infra/secrets/` + `infra/data/` hep birlikte yedeklenir/silinir
 - **Linux'ta IDE backend'i `infra/secrets`'ı okuyamıyor / `infra/logs`'a yazamıyor** → dosyalar konteyner UID'lerine ait (macOS/Windows'ta sorun yok); `LOGGING_FILE_NAME=` ile log dosyasını kapat, secret'lar için `sudo chmod -R a+rX infra/secrets` (her `up` sonrası)
 - **Flyway checksum hatası** → pre-1.0 migration'ları birleştirildi ([K-36](docs/DECISIONS.md#k-36)); eski yerel DB'yi yukarıdaki gibi sıfırla
 - **Jar frontend'i servis etmiyor** → `./mvnw clean install` (full reactor)

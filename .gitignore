@@ -92,7 +92,7 @@ infra/data/redis/*
 infra/logs/*
 !infra/logs/.gitkeep
 
-# K-62 generated prod secrets (secrets-init) + Traefik ACME certificate store.
+# K-62 generated prod secrets (init-secrets) + Traefik ACME certificate store.
 infra/secrets/
 infra/data/traefik/
 infra/data/prometheus/

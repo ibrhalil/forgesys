@@ -11,7 +11,7 @@
 #   docker compose up -d db redis           # dev: only the dependencies, backend runs in the IDE
 #
 # Secrets (DB password, pepper, JWT keys, first platform admin password) are generated
-# once by `secrets-init` into infra/secrets/ — back up infra/secrets/ + infra/data/.
+# once by `init-secrets` into infra/secrets/ — back up infra/secrets/ + infra/data/.
 # The IDE backend (dev profile) reads the same infra/secrets/, so it shares this DB.
 #
 # Security posture:
@@ -22,53 +22,50 @@
 # ============================================================
 name: forgesys
 
+# One-shot setup steps (K-68): each runs on every `up`, before the services that depend on it,
+# and exits ("Exited (0)" in the container list is normal). Same image and least capability for
+# all; each step mounts only its own script and the directories it works on.
+# A new step = infra/init/<name>.sh + an `init-<name>` service below + `depends_on` on its users.
+x-init: &init
+  image: alpine:3.22
+  restart: "no"
+  command: ["sh", "/init.sh"]
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  cap_add:
+    - CHOWN
+    - DAC_OVERRIDE
+    - FOWNER
+
 services:
-  # One-shot: ensure the bind-mount dirs exist with the right ownership before
-  # db/redis start. Makes a wiped infra/data fully recoverable and removes the
-  # manual `sudo chown` first-install step on Linux hosts.
-  data-init:
-    image: alpine:3.22
-    container_name: forgesys-data-init
-    restart: "no"
+  # Bind-mount dirs owned by the UID their service runs as (a wiped infra/data recovers, no
+  # manual `sudo chown` on Linux hosts).
+  init-data:
+    <<: *init
+    container_name: forgesys-init-data
     volumes:
+      - ./infra/init/data.sh:/init.sh:ro
       - ./infra/data/postgres:/pgdata
       - ./infra/data/redis:/redisdata
       - ./infra/logs:/applogs
       - ./infra/data/prometheus:/promdata
       - ./infra/data/alertmanager:/amdata
-    command: sh -c "chown -R 70:70 /pgdata && chown -R 999:999 /redisdata && chown -R 10001:10001 /applogs && chown -R 65534:65534 /promdata /amdata"
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-    cap_add:
-      - CHOWN
-      - DAC_OVERRIDE
-      - FOWNER
 
-  # One-shot (K-62): generates DB password, password pepper, JWT RSA key pair and the first
-  # platform admin password into infra/secrets/ on the FIRST run only — never overwrites,
-  # never logs. Optional seeds below are only for migrating an install that already has data.
-  secrets-init:
-    image: alpine:3.22
-    container_name: forgesys-secrets-init
-    restart: "no"
+  # K-62: DB password, password pepper, JWT RSA key pair and the first platform admin password
+  # into infra/secrets/ on the FIRST run only — never overwrites, never logs. The optional seeds
+  # below are only for migrating an install that already has data.
+  init-secrets:
+    <<: *init
+    container_name: forgesys-init-secrets
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
       PASSWORD_PEPPER: ${PASSWORD_PEPPER:-}
       PLATFORM_ADMIN_INITIAL_PASSWORD: ${PLATFORM_ADMIN_INITIAL_PASSWORD:-}
     volumes:
-      - ./infra/secrets-init:/init:ro
+      - ./infra/init/secrets.sh:/init.sh:ro
       - ./infra/secrets:/secrets
-    command: /init/init-secrets.sh
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-    cap_add:
-      - CHOWN
-      - DAC_OVERRIDE
-      - FOWNER
 
   db:
     image: postgres:18-alpine
@@ -76,9 +73,9 @@ services:
     init: true
     restart: unless-stopped
     depends_on:
-      data-init:
+      init-data:
         condition: service_completed_successfully
-      secrets-init:
+      init-secrets:
         condition: service_completed_successfully
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-forgesys}
@@ -135,7 +132,7 @@ services:
     init: true
     restart: unless-stopped
     depends_on:
-      data-init:
+      init-data:
         condition: service_completed_successfully
     # Host-local only (no password): the IDE backend (dev) connects here.
     ports:
@@ -195,7 +192,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      secrets-init:
+      init-secrets:
         condition: service_completed_successfully
     environment:
       - SPRING_PROFILES_ACTIVE=prod
@@ -231,7 +228,7 @@ services:
       - ./infra/config:/config:ro
       # Email templates (read-only)
       - ./infra/templates:/templates:ro
-      # Spring Boot file appender destination (read-write, owned by UID 10001 via data-init)
+      # Spring Boot file appender destination (read-write, owned by UID 10001 via init-data)
       - ./infra/logs:/app/logs
     security_opt:
       - no-new-privileges:true
@@ -372,7 +369,7 @@ services:
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=15d
     depends_on:
-      data-init:
+      init-data:
         condition: service_completed_successfully
     ports:
       - "127.0.0.1:9090:9090"
@@ -419,7 +416,7 @@ services:
       MAIL_SMTP_STARTTLS: ${MAIL_SMTP_STARTTLS:-true}
       MAIL_SMTP_SSL: ${MAIL_SMTP_SSL:-false}
     depends_on:
-      data-init:
+      init-data:
         condition: service_completed_successfully
     ports:
       - "127.0.0.1:9093:9093"

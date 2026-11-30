@@ -8,9 +8,6 @@
 
 ## Kalan işler
 
-### Ertelenen teknik işler (tek tek, onayla — plan: [`plans/prod-ready.md`](plans/prod-ready.md) Faz D)
-- [ ] Koşullu: büyük dosya bölme (`UserService`, `DataTable`) ilgili özellik işiyle; kalan 7 `set-state-in-effect` uyarısı
-
 ### Built-in modüller
 - [ ] **Warehouse:** ürün/depo/stok kalemi/stok hareketi (IN/OUT/TRANSFER) + minimum stok uyarısı
 - [ ] **Logistics:** sevkiyat/araç/sürücü/rota + durum makinesi (CREATED → IN_TRANSIT → DELIVERED)

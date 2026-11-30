@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from 'react';
+import { useContext, useMemo, useState, useSyncExternalStore } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 import type { QueryCache } from '@tanstack/react-query';
 import { LuActivity, LuX } from 'react-icons/lu';
@@ -13,6 +13,33 @@ const KEY_LIMIT = 72;
 function formatKey(key: readonly unknown[]): string {
   const raw = JSON.stringify(key);
   return raw.length > KEY_LIMIT ? `${raw.slice(0, KEY_LIMIT)}…` : raw;
+}
+
+const NO_QUERIES: CacheQuery[] = [];
+const noSubscription = () => () => {};
+
+// QueryCache.getAll() builds a new array per call; useSyncExternalStore needs the same snapshot
+// until the cache changes. Dropped on every cache event and on subscribe (changes between the
+// first render and the subscription).
+const snapshots = new WeakMap<QueryCache, CacheQuery[]>();
+
+function subscribeTo(cache: QueryCache) {
+  return (onChange: () => void) => {
+    snapshots.delete(cache);
+    return cache.subscribe(() => {
+      snapshots.delete(cache);
+      onChange();
+    });
+  };
+}
+
+function snapshotOf(cache: QueryCache): CacheQuery[] {
+  let queries = snapshots.get(cache);
+  if (!queries) {
+    queries = cache.getAll();
+    snapshots.set(cache, queries);
+  }
+  return queries;
 }
 
 function lastUpdatedAt(q: CacheQuery): number {
@@ -42,14 +69,9 @@ export function QueryInspector() {
   const queryClient = useContext(QueryClientContext);
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState('');
-  const [queries, setQueries] = useState<CacheQuery[]>(() => queryClient?.getQueryCache().getAll() ?? []);
-
-  useEffect(() => {
-    if (!queryClient) return;
-    const cache = queryClient.getQueryCache();
-    setQueries(cache.getAll());
-    return cache.subscribe(() => setQueries(cache.getAll()));
-  }, [queryClient]);
+  const cache = queryClient?.getQueryCache();
+  const subscribe = useMemo(() => (cache ? subscribeTo(cache) : noSubscription), [cache]);
+  const queries = useSyncExternalStore(subscribe, () => (cache ? snapshotOf(cache) : NO_QUERIES));
 
   const visible = useMemo(() => {
     const needle = filter.trim().toLowerCase();
