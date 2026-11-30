@@ -1,5 +1,5 @@
 import { PERMISSIONS } from '../../lib/permissions';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -62,14 +62,15 @@ export function NoteEditorPage() {
   const [categoryError, setCategoryError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  useEffect(() => {
-    if (note) {
-      setTitle(note.title);
-      setContent(note.content);
-      setCategoryId(note.categoryId);
-      setPinned(note.pinned);
-    }
-  }, [note]);
+  // The form follows the loaded note: first load and refetches that bring new data.
+  const [formNote, setFormNote] = useState<typeof note>(undefined);
+  if (note && note !== formNote) {
+    setFormNote(note);
+    setTitle(note.title);
+    setContent(note.content);
+    setCategoryId(note.categoryId);
+    setPinned(note.pinned);
+  }
 
   const categoryOptions = (categories?.items ?? []).map((c: NoteCategory) => ({ value: c.id, label: c.name }));
   const saving = create.isPending || update.isPending;

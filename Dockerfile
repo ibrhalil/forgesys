@@ -59,7 +59,7 @@ FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 
 # Create a non-root system user for security
-# Fixed UID/GID 10001: infra/secrets (secrets-init) and infra/logs (data-init) are chowned to it.
+# Fixed UID/GID 10001: infra/secrets (init-secrets) and infra/logs (init-data) are chowned to it.
 RUN addgroup -S -g 10001 systemgroup && adduser -S -u 10001 -G systemgroup systemuser
 USER systemuser
 

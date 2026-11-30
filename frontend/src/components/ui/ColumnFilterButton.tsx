@@ -98,16 +98,17 @@ export function ColumnFilterButton({ spec, header, active, onChange }: ColumnFil
     spec.options?.filter((o) => (active?.values ?? []).includes(o.value)) ?? [],
   );
 
-  // Re-sync the draft when the active clause changes from outside (e.g. page reset).
-  useEffect(() => {
+  // Re-sync the draft when the active clause changes from outside (e.g. page reset) or on close.
+  const [draftSource, setDraftSource] = useState({ active, open });
+  if (draftSource.active !== active || draftSource.open !== open) {
+    setDraftSource({ active, open });
     if (!open) {
       setOperator(active?.operator ?? operators[0]);
       setValue(active?.values[0] ?? '');
       setSecondValue(active?.values[1] ?? '');
       setMultiValue(spec.options?.filter((o) => (active?.values ?? []).includes(o.value)) ?? []);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, open]);
+  }
 
   useEffect(() => {
     if (!open) return;

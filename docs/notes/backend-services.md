@@ -9,11 +9,7 @@
 - Visibility scope (`applyVisibilityScope`): `iam:user:read` = unrestricted; `iam:group-member:read` = members of caller's own groups + self. Row-level visibility INSIDE the tenant, resolved as one extra `IN` predicate in the same query — tenant-schema isolation untouched.
 - `assertViewable`: detail-scope guard for `findById`/`effectivePermissions`; throws 403 `auth_access_denied`. Self-service `/users/me` passes trivially (self always in scope).
 - `activity`: last-failed-attempt comes from the append-only login history (K-19); the extra indexed single-row query is kept OUT of `toResponse` so mutation responses don't pay for it.
-- `create`: optional roles/groups at creation validated up front (404 unknown ids); no session revoke needed because a brand-new user has no outstanding tokens. Email verification is optional-policy (user can log in immediately; mail only verifies the address) and best-effort AFTER commit — creation must never depend on SMTP; admin can resend.
-- `verifyEmail`: idempotency design — a re-clicked link whose token is consumed succeeds silently WHEN the user is already verified (the common case); only a genuinely unusable token errors. Runs WITHOUT authenticated caller; tenant scope from `TenantFilter` (link is subdomain-anchored).
-- `resendVerification`: fail-loud unlike creation's best-effort send — caller explicitly asked; SMTP failure rolls back tx + fresh token.
-- `requestPasswordReset`: no account enumeration — unknown email, disabled account, and mail failure indistinguishable; even SMTP errors swallowed + logged (500-vs-200 would leak existence). Token single-use, short configured TTL, link subdomain-anchored.
-- `resetPasswordWithToken`: RISK-21/K-34 revoke chain (same as admin reset) — `tokenInvalidBefore` kills outstanding access tokens, refresh tokens dropped. Audited `user_password_reset_self`, actor "system" fallback (unauthenticated).
+- `create`: optional roles/groups at creation validated up front (404 unknown ids); no session revoke needed because a brand-new user has no outstanding tokens. Email verification is optional-policy (user can log in immediately; mail only verifies the address) and best-effort AFTER commit — creation must never depend on SMTP; admin can resend. The mail itself: `UserEmailFlowService.scheduleVerificationMail`.
 - `update` (disable path): last-admin guard BEFORE save works because the JPQL existence check auto-flushes the pending `enabled=false` (sees post-mutation state); re-enable/no-op toggles fall through. Disabled user's tokens die immediately (JWT filter does not re-read account flags per request; login-side enable check is the complementary side-fix 1).
 - `delete`: self-delete forbidden unconditionally (historical tenant-lockout cause: admin soft-deleting themselves). Last-admin check AFTER the soft-delete flush — violation rolls back the whole tx (delete undone) and the revoke never fires (no Redis-side carnage on rejection). Token revoke targets the row directly (independent of soft-delete).
 - `unlock` (RISK-22): lock leaves refresh tokens in place (they work again once unlocked) → no session revive needed; no-op state-wise for a non-locked account (still audited).
@@ -21,6 +17,13 @@
 - `changePassword` (RISK-21): `tokenInvalidBefore = now()` rejects every pre-change access token in `JwtAuthenticationFilter`; multi-device logout by design. Granular single-session revoke deferred to Epic 2.6 (Redis blacklist).
 - `resetPassword` (admin): no current-password verify (caller holds `iam:user:write`); same multi-device revoke semantics.
 - `invalidateTokens` (RISK-21 + K-34 + Faz 1): centralized delegate to `SessionRevocationService.revokeUser` — stamps `tokenInvalidBefore` AND drops refresh tokens so a stolen refresh cannot mint a fresh access token whose `iat` post-dates the revoke.
+
+### UserEmailFlowService
+Token-mail flows split out of UserService: email verification and self-service password reset (links subdomain-anchored via `MailLinkBuilder`).
+- `verifyEmail`: idempotency design — a re-clicked link whose token is consumed succeeds silently WHEN the user is already verified (the common case); only a genuinely unusable token errors. Runs WITHOUT authenticated caller; tenant scope from `TenantFilter` (link is subdomain-anchored).
+- `resendVerification`: fail-loud unlike creation's best-effort send — caller explicitly asked; SMTP failure rolls back tx + fresh token.
+- `requestPasswordReset`: no account enumeration — unknown email, disabled account, and mail failure indistinguishable; even SMTP errors swallowed + logged (500-vs-200 would leak existence). Token single-use, short configured TTL, link subdomain-anchored.
+- `resetPasswordWithToken`: RISK-21/K-34 revoke chain (same as admin reset) — `tokenInvalidBefore` kills outstanding access tokens, refresh tokens dropped. Audited `user_password_reset_self`, actor "system" fallback (unauthenticated).
 
 ### TenantProvisioningService
 - Two-phase flow (K-21): phase 1 light + fully transactional (no DDL/Flyway/admin — squatting is cheap); phase 2 heavy + synchronous. Replaced the legacy single-phase `provisionTenant` (removed with the `email_domain` column).
@@ -58,7 +61,7 @@
 ### UserTokenService
 - Conventions (RISK-30/RISK-25): hash-at-rest (only SHA-256 digest persisted; raw goes straight into the mailed link); re-issue supersedes (new token of a purpose stamps the user's outstanding tokens of that purpose `usedAt` — only the newest link works); atomic claim (conditional UPDATE; two concurrent consumers cannot both win).
 - Error codes mirror tenant-signup semantics: `user_token_invalid` / `user_token_expired` / `user_token_already_used`; purpose mismatch → `user_token_INVALID` (a password-reset link must not consume an email-verify token).
-- `peek`: digest lookup without consuming, whatever the used/expired state — the idempotency probe behind `UserService.verifyEmail`.
+- `peek`: digest lookup without consuming, whatever the used/expired state — the idempotency probe behind `UserEmailFlowService.verifyEmail`.
 - Tenant-scoped via the caller's `TenantContext` (request filter or a set-and-restore window).
 - `purgeStaleForCurrentTenant` (RISK-30): TokenPurgeJob hook; own tx per tenant schema via the job's set-and-restore window.
 

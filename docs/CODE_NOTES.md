@@ -16,7 +16,7 @@
 
 | Dosya | Kapsam | Başlıca sınıflar |
 |---|---|---|
-| [`notes/backend-services.md`](notes/backend-services.md) | `backend/service` + `exception` | UserService, TenantProvisioningService, AuthService, RBAC services (Role/Group/Permission), Project/Task/Note/CustomApp services, audit services, mail/*, list query executors |
+| [`notes/backend-services.md`](notes/backend-services.md) | `backend/service` + `exception` | UserService, UserEmailFlowService, TenantProvisioningService, AuthService, RBAC services (Role/Group/Permission), Project/Task/Note/CustomApp services, audit services, mail/*, list query executors |
 | [`notes/backend-security-config.md`](notes/backend-security-config.md) | `backend/security` + `config` | SessionRevocationService, JwtAuthenticationFilter, SecurityConfig, refresh/blacklist stores, LastAdminGuard, PepperingPasswordEncoder, rate limiters, RbacSeeder/runners, PermissionCatalog |
 | [`notes/backend-web.md`](notes/backend-web.md) | `backend/web`, audit, controller, DTO | FilterFieldSet/FilterSpecifications (K-49 engine), SortGuard, ProjectionListQuery, request filters (-102..-94), AuditLogAspect, TenantFilter/TenantContextExecutor, DTO wire contracts |
 | [`notes/persistence.md`](notes/persistence.md) | repository sorguları | UserRepository (yetki çözümleme, oturum iptali, görünürlük kapsamı) |

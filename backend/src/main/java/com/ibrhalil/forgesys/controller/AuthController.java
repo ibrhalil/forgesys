@@ -24,7 +24,7 @@ import com.ibrhalil.forgesys.service.AuthService;
 import com.ibrhalil.forgesys.service.PlatformSwitchService;
 import com.ibrhalil.forgesys.service.SubdomainSuggestionService;
 import com.ibrhalil.forgesys.service.TenantProvisioningService;
-import com.ibrhalil.forgesys.service.UserService;
+import com.ibrhalil.forgesys.service.UserEmailFlowService;
 import com.ibrhalil.forgesys.tenant.TenantFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -49,7 +49,7 @@ public class AuthController {
 
     private final TenantProvisioningService tenantProvisioningService;
     private final AuthService authService;
-    private final UserService userService;
+    private final UserEmailFlowService userEmailFlowService;
     private final SubdomainSuggestionService subdomainSuggestionService;
     private final PlatformSwitchService platformSwitchService;
     private final JwtCookieProperties cookieProperties;
@@ -89,7 +89,7 @@ public class AuthController {
     public ResponseEntity<EmailVerificationResponse> verifyEmail(@Valid @RequestBody EmailVerifyRequest request,
                                                                  HttpServletRequest httpRequest) {
         rejectTokenOnUnknownTenant(httpRequest);
-        userService.verifyEmail(request.token());
+        userEmailFlowService.verifyEmail(request.token());
         return ResponseEntity.ok(new EmailVerificationResponse("E-posta adresiniz doğrulandı. Giriş yapabilirsiniz."));
     }
 
@@ -98,7 +98,7 @@ public class AuthController {
     public ResponseEntity<EmailVerificationResponse> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request,
                                                                     HttpServletRequest httpRequest) {
         if (!TenantFilter.isUnresolvedSubdomain(httpRequest)) {
-            userService.requestPasswordReset(request.email());
+            userEmailFlowService.requestPasswordReset(request.email());
         }
         return ResponseEntity.ok(new EmailVerificationResponse(
                 "E-posta adresi kayıtlıysa şifre sıfırlama bağlantısı gönderildi."));
@@ -109,7 +109,7 @@ public class AuthController {
     public ResponseEntity<EmailVerificationResponse> resetPassword(@Valid @RequestBody ResetPasswordRequest request,
                                                                    HttpServletRequest httpRequest) {
         rejectTokenOnUnknownTenant(httpRequest);
-        userService.resetPasswordWithToken(request.token(), request.newPassword());
+        userEmailFlowService.resetPasswordWithToken(request.token(), request.newPassword());
         return ResponseEntity.ok(new EmailVerificationResponse(
                 "Şifreniz güncellendi. Yeni şifrenizle giriş yapabilirsiniz."));
     }

@@ -18,7 +18,7 @@ Tenant girişi: `http://<şirket>.localhost:3000/login`
 | Yapılandırma | Ne yapar |
 |---|---|
 | **LocalProdUp** | Sunucudaki yığının tamamını açar: https://localhost. Kodun Docker imajına bu adımda girer. Tarayıcının sertifika uyarısını geç. |
-| **DockerDown** | Yığındaki her şeyi kapatır (Mailpit dahil). Veriler `infra/` altında kalır. |
+| **DockerDown** | Yığındaki her şeyi kapatır (gateway ve Mailpit dahil). Veriler `infra/` altında kalır. |
 
 - Platform konsolu: https://admin.localhost/login (`.env`'deki `SYSTEM_EMAIL`; ilk şifre `infra/secrets/forgesys/bootstrap/platform-admin/password`)
 - Dev ile aynı veriyi görür. `.env`'de gerçek SMTP varsa mailler gerçek adreslere gider.

@@ -10,6 +10,7 @@ import com.ibrhalil.forgesys.dto.UserCreateRequest;
 import com.ibrhalil.forgesys.dto.UserDirectoryViewResponse;
 import com.ibrhalil.forgesys.dto.UserResponse;
 import com.ibrhalil.forgesys.dto.UserUpdateRequest;
+import com.ibrhalil.forgesys.service.UserEmailFlowService;
 import com.ibrhalil.forgesys.service.UserService;
 import com.ibrhalil.forgesys.web.SortGuard;
 import com.ibrhalil.forgesys.web.filter.SearchQuery;
@@ -41,6 +42,7 @@ import java.util.UUID;
 public class UserController {
 
     private final UserService userService;
+    private final UserEmailFlowService userEmailFlowService;
 
     /** Read authority: full tenant visibility ({@code iam:user:read}) or own-groups scope ({@code iam:group-member:read}). */
     private static final String READ_USERS = "hasAnyAuthority('iam:user:read', 'iam:group-member:read')";
@@ -119,7 +121,7 @@ public class UserController {
     @PostMapping("/{id}/resend-verification")
     @PreAuthorize("hasAuthority('iam:user:write')")
     public ResponseEntity<Void> resendVerification(@PathVariable UUID id) {
-        userService.resendVerification(id);
+        userEmailFlowService.resendVerification(id);
         return ResponseEntity.noContent().build();
     }
 
